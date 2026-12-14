@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue Desk — Live-Event Cue Sheet, Show Caller &amp; OnTime Sync</title>
+<style>
+  :root {
+    --bg: #0b0c10;
+    --panel: #14161e;
+    --line: rgba(255,255,255,.09);
+    --fg: #f4f5f7;
+    --muted: #9aa0ae;
+    --accent: #0a84ff;
+    --ok: #30d158;
+    --gold: #ffd60a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    background: radial-gradient(100% 60% at 50% -10%, #1c2235 0%, var(--bg) 60%);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; text-decoration: none; }
+  .container { max-width: 1020px; margin: 0 auto; padding: 0 22px; }
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 22px 0; border-bottom: 1px solid var(--line);
+  }
+  .brand { font-weight: 700; font-size: 19px; letter-spacing: -.02em; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 12px var(--ok); }
+  .nav-links { display: flex; gap: 22px; align-items: center; font-size: 14px; color: var(--muted); }
+  .nav-links a:hover { color: var(--fg); }
+
+  .hero { text-align: center; padding: 72px 0 54px; }
+  .pill {
+    display: inline-block; padding: 6px 14px; border-radius: 999px;
+    background: rgba(10,132,255,.14); border: 1px solid rgba(10,132,255,.35);
+    color: #7cc0ff; font-size: 13px; font-weight: 600; margin-bottom: 20px;
+  }
+  h1 {
+    font-size: clamp(34px, 5.5vw, 58px); line-height: 1.08;
+    letter-spacing: -.03em; margin: 0 auto 18px; max-width: 780px;
+  }
+  .lead {
+    font-size: clamp(17px, 2.2vw, 20px); color: var(--muted);
+    max-width: 640px; margin: 0 auto 34px;
+  }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 14px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 13px 22px; border-radius: 12px; font-weight: 600; font-size: 15px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--fg);
+    cursor: pointer; transition: transform .08s, background .15s, border-color .15s;
+  }
+  .btn:hover { background: #1d202b; border-color: rgba(255,255,255,.22); }
+  .btn:active { transform: scale(.98); }
+  .btn.primary {
+    background: linear-gradient(180deg, #3498ff, #0a74e6);
+    border-color: transparent; color: #fff;
+    box-shadow: 0 8px 24px rgba(10,132,255,.32);
+  }
+  .btn.primary:hover { background: linear-gradient(180deg, #47a3ff, #1280f5); }
+  .btn.buy {
+    background: linear-gradient(180deg, #3ee07a, #25be5b);
+    border-color: transparent; color: #04210d;
+    box-shadow: 0 8px 24px rgba(48,209,88,.25);
+  }
+  .subnote { font-size: 13px; color: var(--muted); }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 48px 0; }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px; padding: 22px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 17px; }
+  .card p { margin: 0; font-size: 14.5px; color: var(--muted); }
+
+  .pricing {
+    background: linear-gradient(180deg, rgba(20,22,30,.95), rgba(14,16,22,.95));
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 22px; padding: 36px 28px; margin: 56px 0;
+    display: grid; grid-template-columns: 1.2fr 1fr; gap: 28px; align-items: center;
+  }
+  @media (max-width: 720px) { .pricing { grid-template-columns: 1fr; } }
+  .price-tag { font-size: 46px; font-weight: 800; letter-spacing: -.03em; margin: 6px 0; }
+  .price-tag span { font-size: 16px; font-weight: 500; color: var(--muted); }
+  ul.ticks { list-style: none; padding: 0; margin: 14px 0 0; }
+  ul.ticks li { padding: 5px 0; font-size: 14.5px; color: #d5d8e0; }
+  ul.ticks li::before { content: "✓"; color: var(--ok); font-weight: 700; margin-right: 10px; }
+
+  .faq { margin: 56px 0 72px; }
+  .faq h2 { font-size: 26px; margin: 0 0 18px; }
+  details {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px 18px; margin-bottom: 10px;
+  }
+  summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+  details p { margin: 10px 0 0; font-size: 14.5px; color: var(--muted); }
+
+  footer {
+    border-top: 1px solid var(--line); padding: 28px 0 42px;
+    font-size: 13.5px; color: var(--muted);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <nav>
+    <div class="brand"><span class="dot"></span>Cue Desk</div>
+    <div class="nav-links">
+      <a href="#features">Features</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <span class="pill">Mac &amp; Windows Desktop App · Free 7-Day Trial</span>
+    <h1>Run live shows from one fast, offline cue desk.</h1>
+    <p class="lead">
+      Import any messy Excel running order, assign mics cleanly, call the show with a dedicated Standby &amp; Clock window, and drive OnTime’s main stage timer over your local network.
+    </p>
+    <div class="cta-row">
+      <a class="btn primary" id="dlMacArm" href="#downloads">Download for Mac (Apple Silicon)</a>
+      <a class="btn" id="dlMacIntel" href="#downloads">Mac (Intel)</a>
+      <a class="btn primary" id="dlWin" href="#downloads">Download for Windows</a>
+    </div>
+    <p class="subnote">Full 7-day free trial included · Works 100% offline at venues · No subscription required</p>
+  </section>
+
+  <section id="features" class="grid">
+    <div class="card">
+      <h3>Excel Import &amp; Clean Cue Sheet</h3>
+      <p>Drop in any `.xlsx` or `.csv` running order. Drag rows and columns, colour-code departments, auto-calculate timings, and export back to Excel or PDF anytime.</p>
+    </div>
+    <div class="card">
+      <h3>Show Call + Dedicated Clock Output</h3>
+      <p>High-contrast Current, Standby, and Coming Up cards with keyboard GO/Back control, live ±10s/±1m adjustments, and a pop-out Clock Window (black, green screen, or transparent).</p>
+    </div>
+    <div class="card">
+      <h3>Native OnTime Network Sync</h3>
+      <p>Pick your countdown event straight from OnTime’s rundown over LAN, drive the main stage timer automatically on every GO, and stop cleanly at 00:00.</p>
+    </div>
+    <div class="card">
+      <h3>Mic-Safe Speaker Management</h3>
+      <p>Keep presenter names and mic numbers separate from messy spreadsheet notes, with quick keyboard entry and optional AI cleanup using your own OpenRouter key.</p>
+    </div>
+  </section>
+
+  <section id="pricing" class="pricing">
+    <div>
+      <span class="pill" style="margin-bottom:10px">One-time purchase</span>
+      <h2 style="margin:0 0 8px; font-size:28px">Try free for 7 days, then buy once.</h2>
+      <p style="margin:0; color:var(--muted)">
+        Download Cue Desk and test it on a real show for 7 days. When you’re ready, enter a lifetime license key to unlock it permanently — no monthly bills and no venue Wi-Fi required.
+      </p>
+      <ul class="ticks">
+        <li>Works 100% offline during live shows</li>
+        <li>Mac (Apple Silicon &amp; Intel) and Windows included</li>
+        <li>Your saved `.cuedesk.json` show files always remain openable &amp; exportable</li>
+        <li>VAT invoice provided automatically at checkout</li>
+      </ul>
+    </div>
+    <div style="text-align:center; background:rgba(255,255,255,.03); border:1px solid var(--line); border-radius:16px; padding:26px">
+      <div style="font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted)">Lifetime License</div>
+      <div class="price-tag" id="priceDisplay">£39 <span>one-time</span></div>
+      <div style="margin-top:18px">
+        <a class="btn buy" id="buyBtn" href="#" style="width:100%; justify-content:center">Buy Lifetime License</a>
+      </div>
+      <p class="subnote" style="margin:12px 0 0">Instant license key by email · Paste straight into Cue Desk</p>
+    </div>
+  </section>
+
+  <section id="faq" class="faq">
+    <h2>Frequently asked questions</h2>
+    <details>
+      <summary>Does Cue Desk need internet access at a venue?</summary>
+      <p>No. You only need an internet connection once to start your 7-day trial or activate your license key. After that, Cue Desk runs 100% offline — including Excel import/export and local-network OnTime sync.</p>
+    </details>
+    <details>
+      <summary>What happens when the 7-day trial finishes?</summary>
+      <p>Editing and Show Call lock until you enter a license key, but you can always open, save, export to Excel, and print any shows you created during your trial.</p>
+    </details>
+    <details>
+      <summary>How does OnTime sync work?</summary>
+      <p>Enter the IP address of the computer running OnTime on your local network, click Load events to pick your countdown event, and Cue Desk drives OnTime’s main stage clock automatically on every GO.</p>
+    </details>
+    <details>
+      <summary>Are the AI features included in the price?</summary>
+      <p>All AI helpers (column mapping, speaker name clean-up, and sheet assistant) are optional and use your own OpenRouter API key, which is why Cue Desk can be a simple one-time purchase with no monthly subscription.</p>
+    </details>
+  </section>
+
+  <footer>
+    <span>© <span id="yr"></span> Cue Desk</span>
+    <span id="supportLink">Support: hello@example.com</span>
+  </footer>
+</div>
+
+<script>
+  // Update these 4 values once your GitHub release & Lemon Squeezy product are live:
+  const SITE_CONFIG = {
+    version: '1.0.0',
+    githubRepo: 'Badlacie79/cue-desk',
+    buyUrl: 'https://yourstore.lemonsqueezy.com/buy/REPLACE-ME',
+    priceText: '£39',
+    supportEmail: 'hello@example.com',
+  };
+
+  const base = `https://github.com/${SITE_CONFIG.githubRepo}/releases/download/v${SITE_CONFIG.version}`;
+  document.getElementById('dlMacArm').href = `${base}/Cue-Desk-${SITE_CONFIG.version}-arm64.dmg`;
+  document.getElementById('dlMacIntel').href = `${base}/Cue-Desk-${SITE_CONFIG.version}-x64.dmg`;
+  document.getElementById('dlWin').href = `${base}/Cue-Desk-Setup-${SITE_CONFIG.version}.exe`;
+  document.getElementById('buyBtn').href = SITE_CONFIG.buyUrl;
+  document.getElementById('priceDisplay').innerHTML = `${SITE_CONFIG.priceText} <span>one-time</span>`;
+  document.getElementById('supportLink').innerHTML = `Support: <a href="mailto:${SITE_CONFIG.supportEmail}">${SITE_CONFIG.supportEmail}</a>`;
+  document.getElementById('yr').textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

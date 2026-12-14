@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cue Desk</title>
+<script src="./vendor/xlsx.full.min.js"></script>
+<style>
+  :root { --bg:#f5f5f7; --fg:#1d1d1f; --line:#d2d2d7; --accent:#0a84ff; --danger:#ff453a; --ok:#30d158; --grey:#6e6e73; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; background:var(--bg); color:var(--fg); }
+  header { position:sticky; top:0; z-index:5; display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:10px 14px; background:#fff; border-bottom:1px solid var(--line); }
+  header input[type=text] { font-size:16px; font-weight:600; padding:6px 8px; border:1px solid var(--line); border-radius:6px; min-width:220px; }
+  input, textarea, select { font:inherit; padding:4px 6px; border:1px solid var(--line); border-radius:5px; background:#fff; }
+  button, .btn { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
+  button:disabled { opacity:.4; cursor:default; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.on { background:#1d1d1f; color:#fff; border-color:#1d1d1f; }
+  .seg { display:inline-flex; }
+  .seg button { border-radius:0; margin-left:-1px; }
+  .seg button:first-child { border-radius:6px 0 0 6px; }
+  .seg button:last-child { border-radius:0 6px 6px 0; }
+  .spacer { flex:1; }
+
+  #panes { display:grid; grid-template-columns:1fr; gap:12px; padding:12px 14px 40px; }
+  #panes[data-view=split] { grid-template-columns:1fr 1fr; }
+  #panes[data-view=orig] #viewCue, #panes[data-view=cue] #viewOrig { display:none; }
+  #panes[data-view=split] .wrap { max-height:calc(100vh - 150px); }
+  body.chat-open #panes { margin-right:380px; }
+  .wrap { overflow:auto; background:#fff; border-radius:8px; }
+  table { border-collapse:collapse; background:#fff; }
+  #grid { width:100%; min-width:1100px; }
+  th, td { border:1px solid var(--line); padding:3px 4px; vertical-align:top; }
+  th { background:#fafafa; text-align:left; font-size:12px; color:var(--grey); position:sticky; top:0; z-index:1; white-space:nowrap; }
+  td input, td textarea { width:100%; border:none; padding:4px; background:transparent; }
+  td textarea { resize:vertical; min-height:30px; }
+  td input:focus, td textarea:focus { outline:2px solid var(--accent); background:#fff; border-radius:3px; }
+  td.num, td.start, td.grip { white-space:nowrap; color:var(--grey); text-align:center; font-variant-numeric:tabular-nums; }
+  td.grip { cursor:grab; user-select:none; font-size:16px; width:28px; }
+  input.time, input.dur { width:70px; text-align:center; font-variant-numeric:tabular-nums; }
+  tr.head td { background:#eef3fb; font-weight:600; }
+  tr.head input { font-weight:600; }
+  tr.dragging { opacity:.4; }
+  tr.drop-before td { box-shadow:inset 0 3px 0 var(--accent); }
+  tr.drop-after td { box-shadow:inset 0 -3px 0 var(--accent); }
+  th.drop-before { box-shadow:inset 3px 0 0 var(--accent); }
+  th.drop-after { box-shadow:inset -3px 0 0 var(--accent); }
+  .cgrip { cursor:grab; user-select:none; color:var(--grey); margin-right:2px; }
+  .rncol { padding:0 4px; font-size:11px; }
+  .colpick { width:20px; height:18px; padding:0; border:1px solid var(--line); vertical-align:middle; }
+  .rmcol { padding:0 4px; font-size:11px; }
+  .rowcol { width:24px; height:22px; padding:0; border:1px solid var(--line); }
+  .acts { white-space:nowrap; }
+  .acts button { padding:2px 6px; font-size:12px; }
+  .spkcell { min-width:230px; }
+  .spkrow { display:flex; gap:4px; align-items:center; margin-bottom:3px; }
+  .spkname { flex:1; min-width:110px; }
+  .spkmic { width:52px; text-align:center; }
+  .spkdel { padding:0 6px; }
+  .spkbtns button { font-size:12px; padding:2px 8px; margin-top:2px; }
+  #totals { margin-top:10px; color:var(--grey); }
+  .hint { color:var(--grey); font-size:12px; }
+  .err { color:var(--danger); white-space:pre-wrap; }
+  .orig { width:max-content; }
+  .orig td { white-space:pre-wrap; max-width:260px; font-size:12px; }
+  .orig td.num { color:var(--grey); text-align:center; }
+  .orig tr:first-child td { background:#fafafa; font-weight:600; }
+
+  #chat { position:fixed; top:64px; right:0; bottom:0; width:380px; background:#fff; border-left:1px solid var(--line); display:flex; flex-direction:column; padding:12px; z-index:15; }
+  #chat[hidden] { display:none; }
+  #chatLog { flex:1; overflow:auto; display:flex; flex-direction:column; gap:8px; margin:8px 0; }
+  .msg { padding:8px 10px; border-radius:10px; max-width:92%; white-space:pre-wrap; }
+  .msg.user { align-self:flex-end; background:var(--accent); color:#fff; }
+  .msg.ai { background:#f0f0f3; }
+  .msg.sys { align-self:center; color:var(--grey); font-size:12px; }
+  .prev { border:1px solid var(--line); border-radius:8px; padding:8px; background:#fafafa; }
+  .prev ol { margin:6px 0; padding-left:20px; }
+  .chat-input { display:flex; gap:6px; }
+  .chat-input textarea { flex:1; }
+
+  #showView { position:fixed; inset:0; z-index:20; background:#0b0b0d; color:#f5f5f7; display:flex; flex-direction:column; padding:18px; }
+  #showView[hidden] { display:none; }
+  .topbar { display:flex; justify-content:space-between; align-items:center; font-size:18px; color:#98989d; }
+  .body { display:grid; grid-template-columns:1fr 1.8fr; gap:14px; flex:1; min-height:0; margin-top:8px; padding-bottom:70px; }
+  .left { display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .left .card { flex:1; min-height:0; overflow:auto; }
+  .timer { text-align:center; font-size:min(12vw, 150px); font-weight:700; font-variant-numeric:tabular-nums; line-height:1.05; }
+  .timer.over { color:var(--danger); }
+  .timing { text-align:center; font-size:20px; color:#98989d; min-height:28px; }
+  .timing.late { color:var(--danger); }
+  .timing.early { color:var(--ok); }
+  .side { display:flex; flex-direction:column; gap:12px; min-height:0; }
+  #standby { flex:3 1 0; min-height:0; }
+  #standby .card { height:100%; overflow:auto; }
+  #sbResize { height:12px; cursor:ns-resize; border-radius:6px; background:#2c2c31; margin:-4px 40%; flex:none; touch-action:none; }
+  #sbResize:hover { background:#ffd60a; }
+  .adjust { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin-top:6px; }
+  .adjust button { font-size:16px; padding:8px 12px; background:#2c2c31; color:#fff; border-color:#3a3a3f; }
+  .adjust button:disabled { opacity:.4; }
+  .adjust .reset { background:#3a2a10; }
+  .adjust-note { text-align:center; font-size:14px; color:#98989d; min-height:18px; }
+  #clockOut { display:none; }
+  html.clock-mode #clockOut { display:flex; position:fixed; inset:0; align-items:center; justify-content:center; }
+  html.clock-mode > body > *:not(#clockOut) { display:none !important; }
+  html.clock-mode, html.clock-mode body { background:transparent !important; margin:0; overflow:hidden; }
+  html.clock-mode.bg-black, html.clock-mode.bg-black body { background:#000 !important; }
+  html.clock-mode.bg-green, html.clock-mode.bg-green body { background:#00b140 !important; }
+  #clockBig { font-size:min(44vw, 46vh); font-weight:700; font-variant-numeric:tabular-nums; line-height:1; color:#fff; text-shadow:0 0 14px rgba(0,0,0,.75); cursor:pointer; user-select:none; }
+  #clockBig.over { color:#ff453a; }
+  html.clock-mode #clockOut { flex-direction:column; gap:12px; }
+  #clockOver { font-size:min(9vw, 9vh); font-weight:600; color:#ff453a; text-shadow:0 0 10px rgba(0,0,0,.75); font-variant-numeric:tabular-nums; min-height:1em; }
+  .timer-over { text-align:center; font-size:28px; font-weight:600; color:var(--danger); min-height:1.2em; font-variant-numeric:tabular-nums; }
+  .blanked { visibility:hidden; }
+  .upcoming { flex:2; min-height:0; overflow:auto; }
+  .card { background:#1c1c1f; border-radius:14px; padding:14px; overflow:auto; }
+  .card.current { background:#2c2c31; border:2px solid var(--accent); }
+  .card.standby { border:2px solid #ffd60a; }
+  .card.standby .lbl { color:#ffd60a; }
+  .card .lbl { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:#98989d; }
+  .card h2 { margin:8px 0 4px; font-size:clamp(20px, 3vw, 40px); }
+  .card.current h2 { font-size:clamp(22px, 3.2vw, 44px); }
+  .card.standby h2 { font-size:clamp(30px, 5vw, 76px); }
+  .people { margin-top:8px; }
+  .person { display:flex; align-items:baseline; gap:14px; padding:8px 0; border-top:1px solid #2c2c31; }
+  .person:first-child { border-top:none; }
+  .mic { min-width:110px; text-align:center; border-radius:8px; padding:4px 8px; background:#ffd60a; color:#000; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .mic.empty { background:#2c2c31; color:#98989d; font-weight:400; }
+  .pn { font-size:clamp(16px, 2vw, 26px); }
+  .card.current .pn { font-size:clamp(16px, 1.8vw, 24px); }
+  .card.standby .pn { font-size:clamp(22px, 3vw, 44px); }
+  .card.standby .mic { font-size:clamp(16px, 2vw, 28px); min-width:150px; }
+  .card.current .mic { font-size:14px; min-width:90px; }
+  .spk { font-size:clamp(14px, 2vw, 24px); color:#c7c7cc; }
+  .av { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
+  .av div { background:#0b0b0d; border-radius:8px; padding:8px; }
+  .av div.wide { grid-column:1 / -1; }
+  .av b { display:block; font-size:11px; color:#98989d; text-transform:uppercase; }
+  .av span { font-size:clamp(14px, 1.8vw, 22px); white-space:pre-line; }
+  .card.standby .av span { font-size:clamp(16px, 2vw, 28px); }
+  .up-sec { margin:12px 0 4px; font-weight:700; color:#ffd60a; font-size:13px; text-transform:uppercase; letter-spacing:.05em; }
+  .up-row { display:grid; grid-template-columns:56px 1fr; gap:10px; padding:8px 0; border-top:1px solid #2c2c31; }
+  .up-t { font-variant-numeric:tabular-nums; color:#98989d; }
+  .up-row b { font-size:17px; }
+  .up-spk { color:#c7c7cc; font-size:14px; }
+  .chips { margin-top:4px; display:flex; flex-wrap:wrap; gap:4px; }
+  .chip { background:#2c2c31; border-radius:6px; padding:2px 6px; font-size:12px; white-space:pre-line; }
+  .chip i { font-style:normal; color:#98989d; text-transform:uppercase; font-size:10px; }
+  .controls { position:fixed; left:18px; bottom:18px; display:flex; gap:8px; }
+  .controls button { font-size:16px; padding:10px 16px; background:#2c2c31; color:#fff; border-color:#3a3a3f; }
+  .controls button.go { background:var(--ok); color:#000; font-weight:700; padding:10px 36px; }
+  .keyhint { position:fixed; right:18px; bottom:22px; margin:0; font-size:12px; color:#98989d; }
+
+  #printArea { display:none; }
+  @media print {
+    body > * { display:none !important; }
+    #printArea { display:block !important; }
+    #printArea table { width:100%; font-size:10pt; border-collapse:collapse; }
+    #printArea th, #printArea td { border:1px solid #888; padding:3px; }
+    @page { size:landscape; margin:12mm; }
+  }
+
+  dialog { border:none; border-radius:12px; padding:20px; width:min(720px, 94vw); box-shadow:0 10px 40px #0005; }
+  dialog::backdrop { background:#0006; }
+  dialog label { display:grid; grid-template-columns:150px 1fr; gap:8px; align-items:center; margin:6px 0; }
+  dialog select, dialog input { width:100%; }
+  .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  .spk-edit { display:grid; grid-template-columns:1fr 90px 34px; gap:6px; margin:6px 0; }
+  .spk-edit .sm { text-align:center; font-weight:700; font-size:18px; }
+  #spkRows { max-height:50vh; overflow:auto; }
+
+  /* ---------- polish pass (look only) ---------- */
+  :root { --line:#e2e2e7; --grey:#86868b; --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.06); }
+  body { background:#f2f2f5; -webkit-font-smoothing:antialiased; }
+  header { box-shadow:0 1px 0 rgba(0,0,0,.04), 0 2px 10px rgba(0,0,0,.03); padding:12px 16px; backdrop-filter:saturate(180%) blur(12px); background:rgba(255,255,255,.92); }
+  header input[type=text] { font-size:17px; font-weight:650; border-color:transparent; background:transparent; min-width:260px; }
+  header input[type=text]:hover, header input[type=text]:focus { border-color:var(--line); background:#fff; }
+  button, .btn { border-radius:8px; padding:6px 12px; border-color:#dcdce1; transition:background .12s, border-color .12s, transform .05s; }
+  button:not(:disabled):hover { background:#f2f2f5; }
+  button:not(:disabled):active { transform:scale(.98); }
+  button.primary { background:var(--accent); border-color:var(--accent); box-shadow:0 1px 2px rgba(10,132,255,.35); }
+  button.primary:hover { background:#0077ed; }
+  .seg { background:#ececf0; border-radius:9px; padding:2px; }
+  .seg button { background:transparent; border:none; border-radius:7px !important; margin:0; }
+  .seg button.on { background:#fff; color:var(--fg); box-shadow:0 1px 2px rgba(0,0,0,.12); }
+  input, textarea, select { border-radius:7px; border-color:#dcdce1; }
+  #panes { padding:16px 18px 48px; }
+  .wrap { border-radius:var(--radius); box-shadow:var(--shadow); overflow:auto; }
+  th { background:#f8f8fa; font-size:11.5px; font-weight:600; letter-spacing:.03em; text-transform:uppercase; color:#6e6e73; padding:8px 6px; border-color:#ececf0; }
+  th, td { border-color:#ececf0; }
+  td { padding:4px 6px; }
+  td input, td textarea { font-size:13.5px; }
+  td input:focus, td textarea:focus { outline:2px solid rgba(10,132,255,.55); background:#fff; }
+  #grid tbody tr:not(.head):not(.coloured):nth-child(even) td { background:#fbfbfd; }
+  #grid tbody tr:not(.head):not(.coloured):hover td { background:#f3f7ff; }
+  tr.head td { background:#eaf2ff; color:#0a3d91; font-size:13px; }
+  tr.head input { color:#0a3d91; font-size:14px; }
+  td.num { font-size:12px; }
+  .acts button { border-radius:6px; padding:2px 7px; }
+  #totals { font-size:13px; padding:0 4px; }
+  .hint { font-size:12.5px; }
+  #chat { box-shadow:-10px 0 30px rgba(0,0,0,.08); border-left:none; }
+  #chat b { font-size:15px; }
+  .msg { border-radius:14px; font-size:13.5px; }
+  .msg.user { border-bottom-right-radius:4px; }
+  .msg.ai { border-bottom-left-radius:4px; background:#f2f2f5; }
+  .prev { border-radius:var(--radius); background:#fff; box-shadow:var(--shadow); }
+  dialog { border:none; border-radius:16px; padding:22px 24px; box-shadow:0 24px 60px rgba(0,0,0,.28); min-width:360px; }
+  dialog::backdrop { background:rgba(10,10,15,.35); backdrop-filter:blur(2px); }
+  dialog h3 { margin:0 0 12px; font-size:17px; }
+  dialog label { display:block; margin:8px 0; color:#424245; font-size:13px; }
+  dialog input[type=text], dialog input[type=password] { width:100%; margin-top:4px; padding:7px 9px; font-size:14px; }
+
+  /* show-call screen */
+  #showView { background:radial-gradient(120% 80% at 50% -10%, #23232a 0%, #0b0b0d 60%); padding:22px 24px; }
+  .topbar { font-size:15px; letter-spacing:.01em; color:#8e8e93; }
+  #showTitle { font-size:20px; font-weight:650; color:#f5f5f7; }
+  #clock { font-variant-numeric:tabular-nums; font-weight:500; }
+  .card { border-radius:18px; padding:18px 20px; background:#17171b; border:1px solid rgba(255,255,255,.06); }
+  .card.current { background:#202026; border:1px solid rgba(10,132,255,.6); box-shadow:0 0 0 4px rgba(10,132,255,.08); }
+  .card.standby { border:1px solid rgba(255,214,10,.7); box-shadow:0 0 0 4px rgba(255,214,10,.06); }
+  .card .lbl { font-size:11.5px; letter-spacing:.08em; font-weight:600; }
+  .card h2 { font-weight:650; letter-spacing:-.01em; }
+  .timer { letter-spacing:-.03em; text-shadow:0 2px 24px rgba(10,132,255,.12); }
+  .timer.over { text-shadow:0 2px 24px rgba(255,69,58,.25); }
+  .timer-over { font-size:24px; }
+  .adjust button { border-radius:999px; padding:7px 14px; background:#1f1f25; border-color:#2c2c33; }
+  .adjust button:not(:disabled):hover { background:#2a2a32; }
+  .adjust .reset { background:#3a2a10; border-color:#4a3614; }
+  .controls { left:22px; bottom:20px; gap:10px; }
+  .controls button { border-radius:12px; background:#1f1f25; border-color:#2c2c33; }
+  .controls button.go { background:linear-gradient(180deg,#3ee07a,#27c35f); color:#04240f; box-shadow:0 6px 18px rgba(48,209,88,.3); border:none; }
+  .controls select { border-radius:12px; }
+  #btnBlank { background:#1f1f25; color:#f5f5f7; border-color:#2c2c33; border-radius:12px; }
+  #btnBlank:not(:disabled):hover { background:#2a2a32; }
+  .up-sec { color:#8e8e93; }
+  .chip { border-radius:999px; }
+  #sbResize { background:#24242b; }
+  #sbResize:hover { background:#ffd60a; }
+
+  /* trial & license UI */
+  #btnLic { font-weight:600; font-size:13px; }
+  #btnLic.trial { background:#eef6ff; color:#0a58ca; border-color:#b6d4fe; }
+  #btnLic.expired { background:#fff0ef; color:#c81e1e; border-color:#f8b4b4; }
+  #btnLic.dev { background:#fff8e6; color:#8a5a00; border-color:#f6d38b; }
+  #licBanner { display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 18px; background:#fff3cd; border-bottom:1px solid #f0d78c; color:#4d3800; font-size:13.5px; }
+  #licBanner[hidden] { display:none; }
+  #licBanner .spacer { flex:1; }
+  #licDlg .lic-box { border:1px solid var(--line); border-radius:12px; padding:14px; margin:10px 0; background:#fafafa; }
+  #licDlg .lic-box h4 { margin:0 0 6px; font-size:14.5px; }
+  #licDlg .lic-row { display:flex; gap:8px; margin-top:8px; }
+  #licDlg .lic-row input { flex:1; margin-top:0; }
+  body.lic-locked #grid input,
+  body.lic-locked #grid textarea,
+  body.lic-locked #grid button,
+  body.lic-locked #showName,
+  body.lic-locked #showStart { pointer-events:none; opacity:.7; }
+  body.lic-locked #grid td.grip,
+  body.lic-locked #grid .cgrip { pointer-events:none; opacity:.35; }
+</style>
+</head>
+<body>
+
+<header>
+  <input type="text" id="showName" placeholder="Show name">
+  <label>Start <input type="time" id="showStart" value="09:00"></label>
+  <button id="btnAdd">+ Cue</button>
+  <button id="btnSection">+ Section</button>
+  <button id="btnCol">+ Column</button>
+  <label class="btn">Import Excel<input type="file" id="fileIn" accept=".xlsx,.xls,.csv" hidden></label>
+  <span class="seg" id="viewSeg">
+    <button data-v="cue" class="on">Cue sheet</button>
+    <button data-v="orig">Original</button>
+    <button data-v="split">Split</button>
+  </span>
+  <span class="spacer"></span>
+  <button id="btnNames">Clean names (AI)</button>
+  <button id="btnClearCol">Clear colours</button>
+  <select id="restoreCol" hidden title="Show a hidden column again"></select>
+  <button id="btnChat">AI assistant</button>
+  <button id="btnNew">New show</button>
+  <button id="btnSaveShow">Save show file</button>
+  <label class="btn">Open show file<input type="file" id="showIn" accept=".json,.cuedesk.json" hidden></label>
+  <button id="btnExport">Export Excel</button>
+  <button id="btnPrint">Print / PDF</button>
+  <button id="btnSettings">AI settings</button>
+  <button id="btnOT" title="Connect the countdown to OnTime on another computer">OnTime: off</button>
+  <button id="btnLic" hidden></button>
+  <button class="primary" id="btnShow">Show call ▶</button>
+</header>
+
+<div id="licBanner" hidden>
+  <span id="licBannerText"></span>
+  <span class="spacer"></span>
+  <button id="licBannerBuy" class="primary">Buy license</button>
+  <button id="licBannerEnter">Enter key / Start trial</button>
+</div>
+
+<main id="panes" data-view="cue">
+  <section id="viewCue">
+    <div class="wrap">
+      <table id="grid">
+        <thead><tr id="headRow"></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div id="totals"></div>
+    <p class="hint">Drag the ⠿ handle to move a cue or section. The swatch on each row colours that whole row. The colour squares in the headings colour a whole column. From/To (e.g. 13:25) fix a cue to a time of day and the show screen counts down to the To time. Durations: 5:00, 1:05:00 or "5 mins".</p>
+  </section>
+  <section id="viewOrig">
+    <div class="wrap" id="origWrap"></div>
+  </section>
+</main>
+
+<aside id="chat" hidden>
+  <div class="row" style="margin-top:0; justify-content:space-between; align-items:center">
+    <b>AI assistant</b>
+    <button id="chatClose">×</button>
+  </div>
+  <p class="hint">Ask for changes in plain English, e.g. "rename row 3 to Opening Keynote", "delete the Lunch section" or "add a section called Lunch after row 12" or "make the lighting column green". Nothing changes until you press Apply. It only changes mic numbers or speaker names when you ask it to, and nothing changes until you press Apply.</p>
+  <div id="chatLog"></div>
+  <div id="chatPreview"></div>
+  <div class="chat-input">
+    <textarea id="chatIn" rows="2" placeholder="Tell the assistant what to change"></textarea>
+    <button class="primary" id="chatSend">Send</button>
+  </div>
+  <div class="row"><button id="chatUndo" disabled>Undo last change</button></div>
+</aside>
+
+<section id="showView" hidden>
+  <div class="topbar"><span id="showTitle"></span><span id="otLogLine" style="font-size:13px"></span><span id="clock"></span></div>
+  <div class="body">
+    <div class="left">
+      <div class="timer" id="timer">--:--</div>
+      <div class="timer-over" id="timerOver"></div>
+      <div class="timing" id="timing"></div>
+      <div class="adjust" id="adjust">
+        <button data-adj="-60" title="Take 1 minute off the countdown">−1m</button>
+        <button data-adj="-10" title="Take 10 seconds off">−10s</button>
+        <button data-adj="10" title="Add 10 seconds">+10s</button>
+        <button data-adj="60" title="Add 1 minute">+1m</button>
+        <button class="reset" id="adjReset" title="Reset the countdown to the sheet time">Reset</button>
+      </div>
+      <div class="adjust-note" id="adjNote"></div>
+      <div id="cur"></div>
+    </div>
+    <div class="side">
+      <div id="standby"></div>
+      <div id="sbResize" title="Drag to make the standby box bigger or smaller"></div>
+      <div class="card upcoming" id="upcoming"></div>
+    </div>
+  </div>
+  <div class="controls">
+    <button id="btnBack">◀ Back</button>
+    <button class="go" id="btnGo">GO ▶</button>
+    <button id="btnExit">Exit</button>
+    <button id="btnBlank" title="Hide the countdown on this computer's screens and the clock window">Hide countdown</button>
+    <select id="clockBg" title="Background for the clock window" style="font-size:14px;padding:8px;background:#2c2c31;color:#fff;border-color:#3a3a3f">
+      <option value="">Clock: transparent</option><option value="black">Clock: black</option><option value="green">Clock: green screen</option>
+    </select>
+    <button id="btnClockWin" title="Open the countdown alone in a second window to drag onto a monitor">Clock window</button>
+  </div>
+  <p class="keyhint">Space or → = GO · ← = back · Esc = exit</p>
+</section>
+<div id="clockOut"><div id="clockBig">--:--</div><div id="clockOver"></div></div>
+
+<dialog id="mapDlg">
+  <h3>Map your columns</h3>
+  <p class="hint" id="mapInfo"></p>
+  <div id="mapFields"></div>
+  <p class="hint">Preview of the first cues</p>
+  <div id="mapPreview" style="overflow:auto; max-height:220px"></div>
+  <p class="err" id="mapErr"></p>
+  <div class="row">
+    <button id="btnAI">Ask AI to map</button>
+    <button id="mapCancel">Cancel</button>
+    <button class="primary" id="mapOk">Import</button>
+  </div>
+</dialog>
+
+<dialog id="spkDlg">
+  <h3 id="spkTitle">Speakers & mics</h3>
+  <p class="hint" id="spkHint"></p>
+  <div id="spkRows"></div>
+  <div class="row" style="justify-content:flex-start">
+    <button id="spkAdd">+ Add speaker</button>
+    <button id="spkClear">Clear all mics</button>
+  </div>
+  <p class="hint">Tip: type a mic number, press Enter, and you jump to the next speaker.</p>
+  <div class="row">
+    <button id="spkCancel">Cancel</button>
+    <button class="primary" id="spkSave">Save</button>
+  </div>
+</dialog>
+
+<dialog id="setDlg">
+  <h3>AI settings (OpenRouter)</h3>
+  <label>API key <input type="password" id="setKey"></label>
+  <label>Model <input type="text" id="setModel" placeholder="anthropic/claude-haiku-4.5"></label>
+  <p class="hint">Your key is stored only in this browser. Leave the model blank to use the default. Check OpenRouter's model list for exact names.</p>
+  <div class="row">
+    <button id="setCancel">Cancel</button>
+    <button class="primary" id="setSave">Save</button>
+  </div>
+</dialog>
+
+<dialog id="otDlg">
+  <h3>OnTime connection</h3>
+  <label><input type="checkbox" id="otEnabled"> Send the countdown to OnTime</label>
+  <label>OnTime computer address <input type="text" id="otHost" placeholder="e.g. 192.168.1.20"></label>
+  <label>Port <input type="text" id="otPort" placeholder="4001"></label>
+  <label>Countdown event ID <input type="text" id="otEvent" placeholder="press Load events to pick, or paste ID from OnTime"></label>
+  <select id="otEventPick" hidden style="margin-top:4px"></select>
+  <p class="hint">Create a dedicated event in OnTime (for example named CUEDESK). Cue Desk updates its duration and starts it on OnTime's main timer, stopping at 00:00. OnTime must be running on that computer with network access enabled.</p>
+  <p id="otStatus" class="hint"></p>
+  <pre id="otLog" style="font-size:11px;max-height:140px;overflow:auto;background:#f4f4f6;padding:6px;white-space:pre-wrap"></pre>
+  <div class="row">
+    <button id="otCancel">Close</button>
+    <button id="otPoll">Load events</button>
+    <button id="otTest">Save &amp; test</button>
+    <button class="primary" id="otSave">Save</button>
+  </div>
+</dialog>
+
+<dialog id="licDlg">
+  <h3 id="licTitle">Cue Desk</h3>
+  <p id="licSub" class="hint"></p>
+
+  <div id="licTrialBox" class="lic-box">
+    <h4>Start your 7-day free trial</h4>
+    <p class="hint" style="margin:0">Enter your email once to unlock all features for 7 days. Works completely offline afterwards.</p>
+    <div class="lic-row">
+      <input type="text" id="licEmail" placeholder="you@example.com" autocomplete="email">
+      <button id="licStartTrial" class="primary">Start 7-day trial</button>
+    </div>
+  </div>
+
+  <div id="licKeyBox" class="lic-box">
+    <h4>Unlock with a license key</h4>
+    <p class="hint" style="margin:0">One-time purchase — permanent offline license.</p>
+    <div class="lic-row">
+      <input type="text" id="licKey" placeholder="Paste your license key">
+      <button id="licActivate" class="primary">Activate</button>
+    </div>
+  </div>
+
+  <p id="licMsg" class="err" style="margin:8px 0 0"></p>
+  <p id="licMeta" class="hint" style="margin:6px 0 0"></p>
+  <div class="row">
+    <button id="licBuy">Buy lifetime license</button>
+    <button id="licClose">Close</button>
+  </div>
+</dialog>
+
+<div id="printArea"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const STORE = 'cuedesk-show', MAPS = 'cuedesk-maps', AIS = 'cuedesk-ai';
+const AVF = ['audio', 'ppt', 'lights', 'vo', 'misc'];
+const AVL = { audio:'Audio', ppt:'PPT', lights:'Lights', vo:'Voiceover', misc:'Misc' };
+const BASE_COLS = [['from','From'],['to','To'],['dur','Dur'],['session','Session / Topic'],['speakers','Speaker(s)'],['audio','Audio'],['ppt','PPT'],['lights','Lights'],['vo','Voiceover'],['misc','Misc']];
+const MAP_F = ['from', 'to', 'dur', 'session', 'speakers', 'audio', 'ppt', 'lights', 'vo', 'misc'];
+const LABEL = { from:'From', to:'To', dur:'Duration', session:'Session / Topic', speakers:'Speaker(s)', audio:'Audio', ppt:'PPT', lights:'Lights', vo:'Voiceover', misc:'Misc / Notes' };
+const AI_PROMPT = `You are reading a live-event running order (cue sheet) exported from a spreadsheet. Find a header row and which column holds each field.
+Fields: from = planned start time of day; to = planned end time of day; dur = duration (may be mm:ss, h:mm:ss or "5 mins"); session = topic or session title; speakers = speaker or presenter names; audio = sound cues; ppt = slides, video or content; lights = lighting cues; vo = voiceover cues; misc = notes or anything else.
+Reply with JSON only, no prose, in exactly this shape:
+{"headerRow": <zero-based row index>, "cols": {"from": <col index or -1>, "to": <col or -1>, "dur": <col or -1>, "session": <col or -1>, "speakers": <col or -1>, "audio": <col or -1>, "ppt": <col or -1>, "lights": <col or -1>, "vo": <col or -1>, "misc": <col or -1>}}
+Column indexes are zero-based positions within a row's cells. Use -1 when there is no column for a field.
+Rows (JSON):
+`;
+const NAMES_PROMPT = `Each item below is the speaker text from one row of a running order. It may contain names, job titles and organisations. For each item, return only the names of the people speaking, in order, with no titles or organisations. Reply with JSON only, in this shape: {"results": {"<item index>": ["Name", "Name"]}}.
+Items (JSON):
+`;
+const SHEET_PROMPT = `You edit a live-event running order (cue sheet). The user asks for changes in plain English. Return the COMPLETE updated sheet as JSON only, no other text, in this shape:
+{"reply": "<one short sentence for the user>",
+ "name": "<show name>", "start": "HH:MM",
+ "extraCols": [{"key": "<existing key, or a new key starting with x>", "label": "..."}],
+ "colours": {"<column field>": "#rrggbb"},
+ "rows": [ ...one object per row, in the order they should appear... ]}
+Each row object:
+{"src": <index of the row it came from in the current sheet, or null for a new row>,
+ "kind": "cue" or "head" (head = section heading, its name is "session"),
+ "from": "HH:MM" or null, "to": "HH:MM" or null, "dur": "m:ss" or null,
+ "session": "...", "audio": "...", "ppt": "...", "lights": "...", "vo": "...", "misc": "...",
+ "extras": {"<extra column key>": "..."}, "rowColour": "#rrggbb" or null}
+Rules:
+- Copy every row you are not asked to change exactly as it is.
+- Leaving a row out deletes it. Include every row that should stay.
+- Include "people" (names and mic numbers) ONLY if the user explicitly asks to change speaker names or mics. Otherwise leave "people" out of the row completely. Never invent mic numbers.
+- Times are planned times of day. Durations are m:ss.
+- "colours" and "extraCols" are full lists: include every colour or column that should remain.
+Current sheet (JSON):
+`;
+const HEX = /^#[0-9a-f]{6}$/i;
+
+let show;                                        // loaded below, after the helper functions are defined
+let imp = null;                                  // pending import
+const CLOCK_MODE = location.hash.startsWith('#clock');   // this window is the countdown-only output
+const SMK = 'cuedesk-sm';                        // show-call state, shared with the clock window
+const freshSm = () => ({ cur:-1, startedAt:null, actual:{}, adj:0, blank:false });
+let sm = CLOCK_MODE ? (JSON.parse(localStorage.getItem(SMK) || 'null') || freshSm()) : freshSm();  // show-call state
+const pushSm = () => { if (!CLOCK_MODE) localStorage.setItem(SMK, JSON.stringify(sm)); };
+let pendingActions = null;                       // AI changes waiting for Apply
+let lastSnapshot = null;                         // for Undo
+
+/*PURE-START*/
+const KW = {
+  dur: /dur|length|run ?time|\blen\b|\bmins?\b|^time$/i,
+  from: /^from$|start|begin|clock|on at/i,
+  to: /^to$|^until|^end|finish/i,
+  session: /topic|session|title|item|segment|programme|program|event|slot|\bact\b/i,
+  speakers: /speaker|presenter|name|host|talent|artist/i,
+  vo: /voice/i,
+  audio: /sound|audio|music|\bvt\b|\bmic/i,
+  ppt: /content|ppt|slide|video|screen|present|\bpres\b|vision|\bvis\b/i,
+  lights: /light|\blx\b/i,
+  misc: /notes?|misc|other|prop|stage|comment/i,
+};
+const pad = n => String(n).padStart(2, '0');
+const str = v => (v == null ? '' : String(v).trim());
+const wrap = x => (x < 0 ? x + 86400 : x);
+
+function parseDur(v) {
+  const s = str(v).toLowerCase();
+  if (!s) return 0;
+  let m;
+  if ((m = s.match(/^(\d+):(\d{1,2}):(\d{1,2})$/))) return +m[1]*3600 + +m[2]*60 + +m[3];
+  if ((m = s.match(/^(\d+):(\d{1,2})$/))) return +m[1]*60 + +m[2];
+  if ((m = s.match(/^([\d.]+)\s*(s|sec|secs|seconds)$/))) return Math.round(+m[1]);
+  if ((m = s.match(/^([\d.]+)\s*(m|min|mins|minutes)?$/))) return Math.round(+m[1] * 60);
+  return 0;
+}
+
+function parseClock(v) {
+  const s = str(v).toLowerCase().replace(/\./g, ':');
+  if (!s) return null;
+  const m = s.match(/^(\d{1,2})(?::(\d{2}))?(?::\d{2})?\s*(am|pm)?$/);
+  if (!m) return null;
+  let h = +m[1];
+  const mi = +(m[2] || 0);
+  if (m[3] === 'pm' && h < 12) h += 12;
+  if (m[3] === 'am' && h === 12) h = 0;
+  return h < 24 && mi < 60 ? h*3600 + mi*60 : null;
+}
+
+function fmtDur(sec) {
+  sec = Math.round(Math.abs(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+function fmtClock(sec) {
+  sec = Math.floor((((sec % 86400) + 86400) % 86400));
+  return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor((sec % 3600) / 60))}`;
+}
+
+function sigOf(row) { return (row || []).map(c => str(c).toLowerCase()).filter(Boolean).join('|'); }
+
+// Job-title words: a line containing these is a title, not a name.
+const TITLE_RE = /\b(ceo|cfo|cto|coo|chief|head|director|partner|global|senior|managing|former|chair|co-head|founder|president|officer|member|manager|lead|advisor|adviser|professor|editor|analyst|vice|group|company|bank|airport|linklaters|blackrock|lloyds|vodafone|blackstone|dws|bxci|fmi|payments|innovation|markets|strategy|division|syndicate|financing|infrastructure|investment|credit|corporate|institutional|insurance|private|equity|fintech|monetary|bond|leveraged)\b/i;
+function looksLikeName(s) {
+  if (!s || s.length > 40 || TITLE_RE.test(s)) return false;
+  const words = s.split(/\s+/);
+  if (words.length < 2 || words.length > 5) return false;
+  return words.every(w => /^[A-Z][\p{L}'’.\-]*$/u.test(w) || /^(da|de|do|van|von|der|di|la|le)$/i.test(w));
+}
+// Names only, no job titles. Mic numbers are never taken from the sheet.
+function extractNames(text) {
+  const names = [];
+  String(text || '').split('\n').forEach(line => {
+    const s = line.replace(/^\s*(host|chair|moderator|speaker|panel)\s*:\s*/i, '').trim();
+    const first = s.split(',')[0].trim();
+    if (looksLikeName(first) && !names.includes(first)) names.push(first);
+  });
+  return names;
+}
+// Mic numbers mentioned in the sheet's Audio column, shown as a reference only.
+function micHintFrom(text) {
+  return (String(text || '').match(/mics?\s*\d+/gi) || []).join(', ');
+}
+
+function guessMapping(rows) {
+  const score = r => r.filter(c => typeof c === 'string' && c.length < 40 && Object.values(KW).some(k => k.test(c))).length;
+  let best = { hr:0, s:-1 };
+  rows.slice(0, 25).forEach((r, hr) => { const s = score(r); if (s > best.s) best = { hr, s }; });
+  const headerRows = [];
+  rows.forEach((r, i) => { if (score(r) >= 3) headerRows.push(i); });
+  const hr = headerRows.length ? headerRows[0] : best.hr;
+  const sources = headerRows.length ? headerRows : [best.hr];
+  const cols = {}, used = new Set();
+  ['from','to','dur','session','speakers','vo','audio','ppt','lights','misc'].forEach(f => {
+    cols[f] = -1;
+    for (const h of sources) {
+      const idx = (rows[h] || []).findIndex((c, j) => !used.has(j) && typeof c === 'string' && KW[f].test(c));
+      if (idx >= 0) { cols[f] = idx; used.add(idx); break; }
+    }
+  });
+  return { headerRow: hr, cols };
+}
+
+// Re-read a repeated header row; fall back to the main mapping for anything it lacks.
+function mapHeader(row, fallback) {
+  const out = Object.assign({}, fallback);
+  ['from','to','dur','session','speakers','vo','audio','ppt','lights','misc'].forEach(f => {
+    const idx = row.findIndex(c => typeof c === 'string' && KW[f].test(c));
+    if (idx >= 0) out[f] = idx;
+  });
+  return out;
+}
+
+function parseRows(rows, hr, cols) {
+  let cur = cols;
+  const cues = [];
+  rows.slice(hr).forEach((r, k) => {
+    const cells = r.map(str);
+    const filled = cells.filter(Boolean);
+    if (!filled.length) return;
+    if (cells.some(x => /^(from|topic)$/i.test(x))) { cur = mapHeader(r, cols); return; }
+    const get = (f) => cur[f] >= 0 ? str(r[cur[f]]) : '';
+    if (filled.length === 1 && k > 0) {                               // section heading or date row
+      cues.push({ kind:'head', from:null, to:null, dur:0, session:filled[0], speakers:'', people:[], micHint:'', audio:'', ppt:'', lights:'', vo:'', misc:'' });
+      return;
+    }
+    if (filled.length === 1) return;                                  // stray title above the table
+    const durText = get('dur');
+    const c = {
+      kind: 'cue',
+      from: parseClock(get('from')),
+      to: parseClock(get('to')),
+      dur: durText ? parseDur(durText) : -1,
+      session: get('session'), speakers: get('speakers'),
+      audio: get('audio'), ppt: get('ppt'), lights: get('lights'),
+      vo: get('vo'), misc: get('misc'),
+    };
+    if (c.from != null && c.to != null) c.dur = wrap(c.to - c.from);
+    c.people = extractNames(c.speakers).map(name => ({ name, mic: '' }));   // mics left blank on purpose
+    c.micHint = micHintFrom(c.audio);
+    cues.push(c);
+  });
+  cues.forEach((c, i) => {
+    if (c.kind === 'head' || c.dur >= 0) return;
+    let next = null;                                                  // look ahead, but stop at a section break
+    for (let j = i + 1; j < cues.length && cues[j].kind === 'cue'; j++) {
+      if (cues[j].from != null) { next = cues[j]; break; }
+    }
+    c.dur = (c.from != null && next && c.to == null) ? Math.max(0, wrap(next.from - c.from)) : 0;
+  });
+  cues.forEach(c => { if (c.dur < 0) c.dur = 0; });
+  return cues;
+}
+
+function timeline(cues, s0) {
+  let t = s0;
+  return cues.map(c => {
+    if (c.kind === 'head') return { start:t, dur:0, end:t, fixed:false };
+    const fixed = c.from != null && c.to != null;
+    const start = c.from != null ? c.from : t;
+    const dur = fixed ? wrap(c.to - c.from) : (c.dur || 0);
+    t = start + dur;
+    return { start, dur, end: start + dur, fixed };
+  });
+}
+/*PURE-END*/
+
+function blankCue() {
+  return { kind:'cue', from:null, to:null, dur:0, session:'', speakers:'', people:[], micHint:'', audio:'', ppt:'', lights:'', vo:'', misc:'' };
+}
+
+function normalise(s) {
+  return {
+    name: s.name || '',
+    start: s.start || '09:00',
+    original: s.original || null,
+    colours: s.colours || {},
+    extraCols: s.extraCols || [],
+    colOrder: s.colOrder || null,
+    colLabels: s.colLabels || {},
+    hidden: s.hidden || [],
+    cues: (s.cues || []).map(c => {
+      const cue = Object.assign(blankCue(), c);
+      if (!cue.people || (!cue.people.length && cue.speakers)) {
+        cue.people = extractNames(cue.speakers).map(name => ({ name, mic: '' }));
+      }
+      return cue;
+    }),
+  };
+}
+
+show = normalise(JSON.parse(localStorage.getItem(STORE) || 'null') || {});
+
+const save = () => localStorage.setItem(STORE, JSON.stringify(show));
+const startSec = () => parseClock(show.start) ?? 9 * 3600;
+const tl = () => timeline(show.cues, startSec());
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
+const nowSec = () => { const d = new Date(); return d.getHours()*3600 + d.getMinutes()*60 + d.getSeconds() + d.getMilliseconds()/1000; };
+const clockVal = v => (v == null ? '' : fmtClock(v));
+const extras = () => show.extraCols || [];
+// Column model: every column key in the saved order (new columns go at the end)
+function colList() {
+  const keys = BASE_COLS.map(([k]) => k).concat(extras().map(x => x.key));
+  const order = (show.colOrder || []).filter(k => keys.includes(k));
+  keys.forEach(k => { if (!order.includes(k)) order.push(k); });
+  return order;
+}
+function colLabel(k) {
+  const x = extras().find(e => e.key === k);
+  if (x) return x.label;
+  return (show.colLabels || {})[k] || (BASE_COLS.find(b => b[0] === k) || [k, k])[1];
+}
+const hiddenCols = () => show.hidden || [];
+const allCols = () => colList().filter(k => !hiddenCols().includes(k)).map(k => [k, colLabel(k)]);
+const CANT_HIDE = ['from', 'to', 'dur', 'session'];
+const colIndex = () => { const m = {}; allCols().forEach(([k], j) => m[k] = 3 + j); return m; };   // column position in the grid
+const avs = () => AVF.map(f => ({ key:f, label:colLabel(f) })).concat(extras().map(x => ({ key:x.key, label:x.label })));
+const newKey = () => 'x' + Math.random().toString(36).slice(2, 8);
+
+/* ---------- view switching ---------- */
+function setView(v) {
+  $('#panes').dataset.view = v;
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v !== 'cue') renderOriginal();
+}
+$('#viewSeg').addEventListener('click', e => { if (e.target.dataset.v) setView(e.target.dataset.v); });
+
+/* ---------- grid ---------- */
+function renderTotals() {
+  const t = tl(), cues = show.cues.filter(c => c.kind === 'cue');
+  const total = t.reduce((a, x) => a + x.dur, 0);
+  const end = t.length ? t[t.length - 1].end : startSec();
+  $('#totals').textContent = `${cues.length} cues · total run ${fmtDur(total)} · last cue ends ${fmtClock(end)}`;
+}
+
+function renderHead() {
+  const cells = allCols().map(([k, l]) => {
+    const removable = !CANT_HIDE.includes(k);
+    return `<th data-ck="${k}"><span class="cgrip" draggable="true" data-ck="${k}" title="Drag to move column">⠿</span>${esc(l)} <input type="color" class="colpick" data-col="${k}" title="Colour this column"> <button class="rncol" data-ren="${k}" title="Rename column">✎</button>${removable ? ` <button class="rmcol" data-rm="${k}" title="Delete column">Delete</button>` : ''}</th>`;
+  }).join('');
+  $('#headRow').innerHTML = `<th></th><th>#</th><th>Start</th>${cells}<th></th>`;
+  const hid = hiddenCols().filter(k => BASE_COLS.some(b => b[0] === k));
+  const sel = $('#restoreCol');
+  sel.hidden = !hid.length;
+  sel.innerHTML = `<option value="">Show hidden column…</option>` + hid.map(k => `<option value="${k}">${esc(colLabel(k))}</option>`).join('');
+}
+
+function rowHtml(c, i) {
+  const grip = `<td class="grip" title="Drag to move">⠿</td>`;
+  const actBtns = `<button data-a="up" data-i="${i}">↑</button><button data-a="down" data-i="${i}">↓</button><button data-a="del" data-i="${i}">×</button>`;
+  if (c.kind === 'head') {
+    return `<tr class="head" data-i="${i}">${grip}<td class="num">§</td><td colspan="${allCols().length + 1}"><input data-i="${i}" data-f="session" value="${esc(c.session)}" placeholder="Section name"></td><td class="acts">${actBtns}<button data-a="delsec" data-i="${i}" title="Delete this section and all its cues">× + cues</button></td></tr>`;
+  }
+  const area = f => `<td><textarea rows="2" data-i="${i}" data-f="${f}">${esc(c[f])}</textarea></td>`;
+  const spk = c.people.map((p, j) => `<div class="spkrow"><input class="spkname" data-i="${i}" data-j="${j}" value="${esc(p.name)}" placeholder="Name"><input class="spkmic" data-i="${i}" data-j="${j}" value="${esc(p.mic || '')}" placeholder="Mic"><button class="spkdel" data-a="spkdel" data-i="${i}" data-j="${j}" title="Remove speaker">×</button></div>`).join('')
+    + `<div class="spkbtns"><button data-a="spkadd" data-i="${i}">+ Speaker</button> <button data-a="spk" data-i="${i}">Mics…</button></div>`;
+  const cell = k => {
+    if (k === 'from' || k === 'to') return `<td><input class="time" data-i="${i}" data-f="${k}" value="${clockVal(c[k])}" placeholder="—"></td>`;
+    if (k === 'dur') return `<td><input class="dur" data-i="${i}" data-f="dur" value="${fmtDur(c.dur)}"></td>`;
+    if (k === 'speakers') return `<td class="spkcell">${spk}</td>`;
+    return area(k);
+  };
+  return `<tr data-i="${i}">${grip}
+    <td class="num">${i + 1}</td>
+    <td class="start"></td>
+    ${allCols().map(([k]) => cell(k)).join('')}
+    <td class="acts"><input type="color" class="rowcol" data-i="${i}" value="${c.rowColour || '#ffffff'}" title="Colour this row"> ${actBtns}</td>
+  </tr>`;
+}
+
+function renderGrid() {
+  $('#showName').value = show.name;
+  $('#showStart').value = show.start;
+  renderHead();
+  $('#grid tbody').innerHTML = show.cues.map(rowHtml).join('');
+  syncColourPickers();
+  applyColours();
+  updateTimes();
+}
+
+function syncColourPickers() {
+  document.querySelectorAll('#grid thead input[data-col]').forEach(el => {
+    el.value = (show.colours || {})[el.dataset.col] || '#ffffff';
+  });
+}
+
+function applyColours() {
+  const cols = show.colours || {}, idx = colIndex();
+  document.querySelectorAll('#grid tbody tr[data-i]').forEach(tr => {
+    if (tr.classList.contains('head')) return;
+    const c = show.cues[+tr.dataset.i];
+    const hasRowCol = !!(c && c.rowColour && c.rowColour !== '#ffffff');
+    tr.classList.toggle('coloured', hasRowCol);
+    tr.style.background = hasRowCol ? c.rowColour : '';
+    Object.keys(idx).forEach(k => {
+      const td = tr.children[idx[k]];
+      if (td) td.style.background = cols[k] || '';
+    });
+  });
+}
+
+function updateTimes() {
+  const t = tl();
+  document.querySelectorAll('#grid tbody tr[data-i]').forEach(tr => {
+    const i = +tr.dataset.i, c = show.cues[i], T = t[i];
+    if (!c || c.kind === 'head') return;
+    tr.querySelector('td.start').textContent = fmtClock(T.start);
+    const durIn = tr.querySelector('input.dur');
+    if (durIn && document.activeElement !== durIn) durIn.value = fmtDur(T.dur);
+  });
+  renderTotals();
+}
+
+$('#grid tbody').addEventListener('input', e => {
+  const t = e.target;
+  if (t.classList.contains('rowcol')) {
+    show.cues[+t.dataset.i].rowColour = t.value;
+    save(); applyColours();
+    return;
+  }
+  const { i, f } = t.dataset;
+  if (i == null || !f) return;
+  const c = show.cues[+i], v = t.value;
+  if (f === 'from' || f === 'to') c[f] = parseClock(v);
+  else if (f === 'dur') c.dur = parseDur(v);
+  else c[f] = v;
+  if (c.kind === 'cue' && c.from != null && c.to != null && f !== 'dur') c.dur = wrap(c.to - c.from);
+  save(); updateTimes();
+});
+
+$('#grid tbody').addEventListener('change', e => {
+  const t = e.target;
+  if (t.classList.contains('spkname') || t.classList.contains('spkmic')) {
+    const p = show.cues[+t.dataset.i] && show.cues[+t.dataset.i].people[+t.dataset.j];
+    if (!p) return;
+    if (t.classList.contains('spkname')) p.name = t.value.trim(); else p.mic = t.value.trim();
+    save(); return;
+  }
+  const { i, f } = e.target.dataset;
+  if (i == null) return;
+  const c = show.cues[+i];
+  if (f === 'from' || f === 'to') e.target.value = clockVal(c[f]);
+  if (f === 'dur') e.target.value = fmtDur(c.dur);
+});
+
+$('#grid tbody').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const i = +b.dataset.i, a = b.dataset.a;
+  if (a === 'spk') { openSpk(i); return; }
+  if (a === 'spkadd') {
+    show.cues[i].people.push({ name: '', mic: '' });
+    save(); renderGrid();
+    const rows = document.querySelectorAll(`#grid tbody tr[data-i="${i}"] .spkname`);
+    if (rows.length) rows[rows.length - 1].focus();
+    return;
+  }
+  if (a === 'spkdel') {
+    show.cues[i].people.splice(+b.dataset.j, 1);
+    save(); renderGrid(); return;
+  }
+  if (a === 'delsec') {
+    let end = i + 1;
+    while (end < show.cues.length && show.cues[end].kind !== 'head') end++;
+    const n = end - i - 1, name = show.cues[i].session || 'this section';
+    if (!confirm(`Delete "${name}" and its ${n} cue${n === 1 ? '' : 's'}?`)) return;
+    show.cues.splice(i, end - i);
+    save(); renderGrid(); return;
+  }
+  if (a === 'del') show.cues.splice(i, 1);
+  if (a === 'up' && i > 0) [show.cues[i-1], show.cues[i]] = [show.cues[i], show.cues[i-1]];
+  if (a === 'down' && i < show.cues.length - 1) [show.cues[i+1], show.cues[i]] = [show.cues[i], show.cues[i+1]];
+  save(); renderGrid();
+});
+
+$('#grid thead').addEventListener('input', e => {
+  const col = e.target.dataset.col;
+  if (!col) return;
+  show.colours = Object.assign({}, show.colours, { [col]: e.target.value });
+  save(); applyColours();
+});
+
+$('#grid thead').addEventListener('click', e => {
+  const ren = e.target.dataset.ren;
+  if (ren) {
+    const v = prompt('New name for this column:', colLabel(ren));
+    if (!v || !v.trim()) return;
+    if (extras().some(x => x.key === ren)) show.extraCols = extras().map(x => x.key === ren ? { key: x.key, label: v.trim() } : x);
+    else show.colLabels = Object.assign({}, show.colLabels, { [ren]: v.trim() });
+    save(); renderGrid(); return;
+  }
+  const key = e.target.dataset.rm;
+  if (!key) return;
+  const label = colLabel(key);
+  if (!confirm(`Delete the "${label}" column? The text in that column will be erased from every row.`)) return;
+  if (extras().some(x => x.key === key)) {
+    show.extraCols = extras().filter(x => x.key !== key);
+    show.cues.forEach(c => { delete c[key]; });
+  } else {
+    show.cues.forEach(c => { if (key === 'speakers') c.people = []; else c[key] = ''; });
+    show.hidden = hiddenCols().concat([key]);
+  }
+  save(); renderGrid();
+});
+
+$('#restoreCol').onchange = e => {
+  const k = e.target.value;
+  if (!k) return;
+  show.hidden = hiddenCols().filter(x => x !== k);
+  save(); renderGrid();
+};
+
+// Drag a column header to move that column (left or right of the target)
+let dragCol = null;
+const thead = $('#grid thead');
+thead.addEventListener('dragstart', e => {
+  if (!e.target.classList || !e.target.classList.contains('cgrip')) return;
+  dragCol = e.target.dataset.ck;
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', 'col:' + dragCol);
+});
+thead.addEventListener('dragover', e => {
+  if (dragCol == null) return;
+  const th = e.target.closest('th[data-ck]');
+  if (!th) return;
+  e.preventDefault();
+  thead.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+  const r = th.getBoundingClientRect();
+  th.classList.add(e.clientX > r.left + r.width / 2 ? 'drop-after' : 'drop-before');
+});
+thead.addEventListener('drop', e => {
+  const th = e.target.closest('th[data-ck]');
+  e.preventDefault();
+  if (dragCol == null || !th || th.dataset.ck === dragCol) { dragCol = null; return; }
+  const r = th.getBoundingClientRect();
+  const after = e.clientX > r.left + r.width / 2;
+  const order = colList().filter(k => k !== dragCol);
+  let at = order.indexOf(th.dataset.ck) + (after ? 1 : 0);
+  order.splice(at, 0, dragCol);
+  show.colOrder = order;
+  dragCol = null;
+  save(); renderGrid();
+});
+thead.addEventListener('dragend', () => {
+  dragCol = null;
+  thead.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+});
+
+/* drag to reorder (cues and sections) */
+const tb = $('#grid tbody');
+let dragFrom = null;
+tb.addEventListener('mousedown', e => {
+  const tr = e.target.closest('tr[data-i]');
+  if (e.target.classList.contains('grip') && tr) tr.draggable = true;
+});
+tb.addEventListener('mouseup', () => tb.querySelectorAll('tr[draggable]').forEach(t => t.draggable = false));
+tb.addEventListener('dragstart', e => {
+  const tr = e.target.closest('tr[data-i]');
+  if (!tr) return;
+  dragFrom = +tr.dataset.i;
+  tr.classList.add('dragging');
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', String(dragFrom));
+});
+tb.addEventListener('dragover', e => {
+  const tr = e.target.closest('tr[data-i]');
+  if (dragFrom == null) return;
+  e.preventDefault();
+  tb.querySelectorAll('.drop-before,.drop-after').forEach(x => x.classList.remove('drop-before', 'drop-after'));
+  if (!tr) return;
+  const r = tr.getBoundingClientRect();
+  tr.classList.add(e.clientY > r.top + r.height / 2 ? 'drop-after' : 'drop-before');
+});
+tb.addEventListener('drop', e => {
+  const tr = e.target.closest('tr[data-i]');
+  e.preventDefault();
+  if (dragFrom == null || !tr) return;
+  const r = tr.getBoundingClientRect();
+  let to = +tr.dataset.i + (e.clientY > r.top + r.height / 2 ? 1 : 0);
+  if (dragFrom < to) to--;
+  const [item] = show.cues.splice(dragFrom, 1);
+  show.cues.splice(to, 0, item);
+  dragFrom = null;
+  save(); renderGrid();
+});
+tb.addEventListener('dragend', () => {
+  dragFrom = null;
+  tb.querySelectorAll('tr[draggable]').forEach(t => t.draggable = false);
+  tb.querySelectorAll('.dragging,.drop-before,.drop-after').forEach(x => x.classList.remove('dragging', 'drop-before', 'drop-after'));
+});
+
+$('#showName').oninput = e => { show.name = e.target.value; save(); };
+$('#showStart').onchange = e => { show.start = e.target.value || '09:00'; save(); updateTimes(); };
+
+// Adds a row, switches back to the cue sheet, scrolls to it and puts the cursor in it.
+function addRow(obj) {
+  setView('cue');
+  show.cues.push(obj);
+  save(); renderGrid();
+  const tr = $('#grid tbody tr:last-child');
+  if (!tr) return;
+  tr.scrollIntoView({ block:'center', behavior:'smooth' });
+  const f = tr.querySelector('[data-f="session"]');
+  if (f) setTimeout(() => f.focus(), 150);
+}
+$('#btnAdd').onclick = () => addRow(blankCue());
+$('#btnSection').onclick = () => addRow(Object.assign(blankCue(), { kind:'head', session:'New section' }));
+$('#btnCol').onclick = () => {
+  const label = prompt('Name for the new column (e.g. Lighting, Vision, Video):');
+  if (!label || !label.trim()) return;
+  show.extraCols = extras().concat([{ key: newKey(), label: label.trim() }]);
+  save(); renderGrid(); setView('cue');
+};
+$('#btnClearCol').onclick = () => {
+  show.colours = {};
+  show.cues.forEach(c => { delete c.rowColour; });
+  save(); renderGrid();
+};
+$('#btnNew').onclick = () => {
+  if (show.cues.length && !confirm('Start a new show? The current one will be cleared.')) return;
+  show = normalise({});
+  save(); renderGrid(); renderOriginal();
+};
+
+/* ---------- save / open show file ---------- */
+$('#btnSaveShow').onclick = () => {
+  const blob = new Blob([JSON.stringify({ format: 'cuedesk', version: 1, show }, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (show.name || 'rundown').replace(/[\\/:*?"<>|]+/g, '-') + '.cuedesk.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$('#showIn').onchange = async e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    const s = data && data.format === 'cuedesk' ? data.show : data;
+    if (!s || !Array.isArray(s.cues)) throw new Error('This file has no cue list.');
+    if (show.cues.length && !confirm('Open this show? The current show will be replaced.')) return;
+    show = normalise(s);
+    lastSnapshot = null; $('#chatUndo').disabled = true;
+    save(); renderGrid(); renderOriginal();
+  } catch (err) {
+    alert('Could not open that file: ' + err.message);
+  }
+};
+
+/* ---------- original sheet ---------- */
+function renderOriginal() {
+  const rows = show.original;
+  $('#origWrap').innerHTML = rows && rows.length
+    ? `<table class="orig"><tbody>` + rows.map((r, i) =>
+        `<tr><td class="num">${i + 1}</td>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('') + `</tbody></table>`
+    : '<p class="hint" style="padding:12px">No original sheet saved. Import an Excel file and it will appear here.</p>';
+}
+
+/* ---------- import ---------- */
+function fillMap(headerRow, cols) {
+  imp.hr = headerRow;
+  const header = imp.rows[imp.hr] || [];
+  $('#mapInfo').textContent = `Header is row ${imp.hr + 1}. ${imp.rows.length - imp.hr - 1} rows below it. Check each field matches your sheet.`;
+  const opts = `<option value="-1">— none —</option>` +
+    header.map((h, j) => `<option value="${j}">${esc(str(h)) || 'Column ' + (j + 1)}</option>`).join('');
+  $('#mapFields').innerHTML = MAP_F.map(f => `<label>${LABEL[f]}<select data-f="${f}">${opts}</select></label>`).join('');
+  MAP_F.forEach(f => document.querySelector(`#mapFields select[data-f="${f}"]`).value = cols[f] ?? -1);
+  $('#mapErr').textContent = '';
+  renderPreview();
+}
+
+function readMapping() {
+  const cols = {};
+  MAP_F.forEach(f => cols[f] = +document.querySelector(`#mapFields select[data-f="${f}"]`).value);
+  return cols;
+}
+
+function renderPreview() {
+  const cues = parseRows(imp.rows, imp.hr, readMapping());
+  const rows = cues.slice(0, 40);
+  $('#mapPreview').innerHTML = rows.length
+    ? `<table><tr><th>From</th><th>To</th><th>Dur</th><th>Session</th><th>Speakers</th><th>Audio</th><th>PPT</th><th>Lights</th><th>VO</th><th>Misc</th></tr>` +
+      rows.map(c => `<tr><td>${clockVal(c.from)}</td><td>${clockVal(c.to)}</td><td>${c.kind === 'head' ? '' : fmtDur(c.dur)}</td><td>${c.kind === 'head' ? '<b>' + esc(c.session) + '</b>' : esc(c.session)}</td><td>${esc(c.people.map(p => p.name).join(', '))}</td><td>${esc(c.audio)}</td><td>${esc(c.ppt)}</td><td>${esc(c.lights)}</td><td>${esc(c.vo)}</td><td>${esc(c.misc)}</td></tr>`).join('') +
+      `</table><p class="hint">${cues.length} rows read. ${cues.filter(c => c.kind === 'head').length} section rows.</p>`
+    : '<p class="err">No cue rows found with this mapping.</p>';
+}
+$('#mapFields').addEventListener('change', renderPreview);
+
+$('#fileIn').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try {
+    const wb = XLSX.read(await f.arrayBuffer(), { type:'array' });
+    let rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header:1, raw:false, defval:'' });
+    const maxC = Math.max(-1, ...rows.map(r => { let k = -1; r.forEach((c, j) => { if (str(c)) k = j; }); return k; }));
+    rows = rows.map(r => r.slice(0, maxC + 1));
+    while (rows.length && !rows[rows.length - 1].some(c => str(c))) rows.pop();
+    if (!rows.length) throw new Error('That sheet is empty.');
+    imp = { rows, name: f.name.replace(/\.[^.]+$/, '') };
+    const guess = guessMapping(rows);
+    const maps = JSON.parse(localStorage.getItem(MAPS) || '{}');
+    const saved = maps[sigOf(rows[guess.headerRow])];
+    fillMap(guess.headerRow, saved || guess.cols);
+    $('#mapDlg').showModal();
+  } catch (err) {
+    alert('Could not read that file: ' + err.message);
+  }
+};
+
+function applyImport(cues, hr, cols) {
+  if (!cues.length) { $('#mapErr').textContent = 'No cues found with this mapping.'; return; }
+  if (show.cues.length && !confirm(`Replace the current show with ${cues.length} rows from this sheet?`)) return;
+  const first = cues.find(c => c.kind === 'cue' && c.from != null);
+  show = normalise({
+    name: show.name || imp.name,
+    start: first ? fmtClock(first.from) : show.start,
+    original: imp.rows,
+    colours: show.colours,
+    extraCols: show.extraCols,
+    cues,
+  });
+  const maps = JSON.parse(localStorage.getItem(MAPS) || '{}');
+  maps[sigOf(imp.rows[hr])] = cols;
+  localStorage.setItem(MAPS, JSON.stringify(maps));
+  save(); renderGrid(); renderOriginal();
+  $('#mapDlg').close();
+}
+
+$('#mapOk').onclick = () => {
+  const cols = readMapping();
+  if (cols.dur < 0 && cols.from < 0) { $('#mapErr').textContent = 'Pick at least a From time or a Duration column.'; return; }
+  applyImport(parseRows(imp.rows, imp.hr, cols), imp.hr, cols);
+};
+$('#mapCancel').onclick = () => $('#mapDlg').close();
+
+/* ---------- AI helpers ---------- */
+function aiConfig() { return JSON.parse(localStorage.getItem(AIS) || '{}'); }
+async function askAI(prompt, cfg) {
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + cfg.key },
+    body: JSON.stringify({
+      model: cfg.model || 'anthropic/claude-haiku-4.5',
+      temperature: 0,
+      max_tokens: 16000,
+      messages: [{ role:'user', content: prompt }],
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenRouter ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = await res.json();
+  const m = String(j.choices?.[0]?.message?.content || '').match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('AI reply had no JSON.');
+  return JSON.parse(m[0]);
+}
+
+/* ---------- AI mapping (import dialog) ---------- */
+$('#btnAI').onclick = async () => {
+  const cfg = aiConfig();
+  if (!cfg.key) { $('#mapErr').textContent = 'Add your OpenRouter key under AI settings first.'; return; }
+  $('#mapErr').textContent = 'Asking AI…';
+  try {
+    const sample = imp.rows.slice(0, 60).map((r, i) => ({ row: i, cells: r.map(c => str(c).slice(0, 60)) }));
+    const out = await askAI(AI_PROMPT + JSON.stringify(sample), cfg);
+    const cols = {};
+    MAP_F.forEach(f => cols[f] = Number.isInteger(out.cols?.[f]) ? out.cols[f] : -1);
+    fillMap(Number.isInteger(out.headerRow) ? out.headerRow : imp.hr, cols);
+    $('#mapErr').textContent = 'AI suggestion applied. Check the preview, then Import.';
+  } catch (err) {
+    $('#mapErr').textContent = 'AI failed: ' + err.message;
+  }
+};
+
+/* ---------- settings ---------- */
+$('#btnSettings').onclick = () => {
+  const c = aiConfig();
+  $('#setKey').value = c.key || '';
+  $('#setModel').value = c.model || '';
+  $('#setDlg').showModal();
+};
+$('#setSave').onclick = () => {
+  localStorage.setItem(AIS, JSON.stringify({ key: $('#setKey').value.trim(), model: $('#setModel').value.trim() }));
+  $('#setDlg').close();
+};
+$('#setCancel').onclick = () => $('#setDlg').close();
+
+/* ---------- speakers & mics ---------- */
+let spkIdx = -1;
+function spkRowHtml(name, mic) {
+  return `<div class="spk-edit"><input class="sn" placeholder="Name" value="${esc(name)}"><input class="sm" placeholder="Mic" inputmode="numeric" value="${esc(mic)}"><button class="sx" title="Remove">×</button></div>`;
+}
+function openSpk(i) {
+  spkIdx = i;
+  const c = show.cues[i];
+  $('#spkTitle').textContent = `Speakers & mics · #${i + 1} ${c.session || ''}`;
+  $('#spkHint').textContent = (c.micHint ? `The sheet mentions ${c.micHint}. ` : '') +
+    'Mics are never filled in for you. Enter the mic number for each person.';
+  const people = c.people.length ? c.people : [{ name:'', mic:'' }];
+  $('#spkRows').innerHTML = people.map(p => spkRowHtml(p.name, p.mic)).join('');
+  $('#spkDlg').showModal();
+  const first = $('#spkRows .sm');
+  if (first) first.focus();
+}
+$('#spkAdd').onclick = () => {
+  $('#spkRows').insertAdjacentHTML('beforeend', spkRowHtml('', ''));
+  $('#spkRows .spk-edit:last-child .sn').focus();
+};
+$('#spkClear').onclick = () => document.querySelectorAll('#spkRows .sm').forEach(x => x.value = '');
+$('#spkRows').addEventListener('click', e => {
+  if (e.target.classList.contains('sx')) e.target.closest('.spk-edit').remove();
+});
+$('#spkRows').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.classList.contains('sm')) return;
+  e.preventDefault();
+  const rows = [...document.querySelectorAll('#spkRows .spk-edit')];
+  const idx = rows.findIndex(r => r.querySelector('.sm') === e.target);
+  if (idx < rows.length - 1) rows[idx + 1].querySelector('.sm').focus();
+  else $('#spkAdd').click();
+});
+$('#spkSave').onclick = () => {
+  const people = [...document.querySelectorAll('#spkRows .spk-edit')]
+    .map(r => ({ name: r.querySelector('.sn').value.trim(), mic: r.querySelector('.sm').value.trim() }))
+    .filter(p => p.name);
+  show.cues[spkIdx].people = people;
+  save(); renderGrid();
+  $('#spkDlg').close();
+};
+$('#spkCancel').onclick = () => $('#spkDlg').close();
+
+/* ---------- AI name clean-up (names only, never mics) ---------- */
+$('#btnNames').onclick = async () => {
+  const cfg = aiConfig();
+  if (!cfg.key) { alert('Add your OpenRouter key under AI settings first.'); return; }
+  const items = show.cues.map((c, i) => ({ i, text: c.speakers })).filter(x => x.text && x.text.trim());
+  if (!items.length) { alert('No speaker text to clean.'); return; }
+  if (!confirm(`Send the speaker text for ${items.length} rows to AI to clean up the names? Mic numbers are not sent and not changed.`)) return;
+  try {
+    const results = (await askAI(NAMES_PROMPT + JSON.stringify(items), cfg)).results || {};
+    Object.keys(results).forEach(k => {
+      const c = show.cues[+k];
+      if (!c || !Array.isArray(results[k])) return;
+      const old = c.people;
+      c.people = results[k].map((n, j) => ({ name: String(n).trim(), mic: old[j] ? old[j].mic : '' })).filter(p => p.name);
+    });
+    save(); renderGrid();
+    alert('Names cleaned up. Check them, then enter the mics.');
+  } catch (err) {
+    alert('AI failed: ' + err.message);
+  }
+};
+
+/* ---------- AI assistant: suggests changes, the app applies only allowed ones ---------- */
+function chatMsg(text, who) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.textContent = text;
+  $('#chatLog').appendChild(d);
+  $('#chatLog').scrollTop = 1e9;
+  return d;
+}
+
+function labelOf(c) { return c.kind === 'head' ? `section "${c.session}"` : `cue "${c.session || '(untitled)'}"`; }
+
+function showVal(f, v) {
+  if (f === 'from' || f === 'to') return v == null ? '—' : fmtClock(v);
+  if (f === 'dur') return fmtDur(v || 0);
+  if (f === 'people') return (v || []).map(p => (p.mic ? 'Mic ' + p.mic + ' ' : '') + p.name).join(', ') || '—';
+  return v == null || v === '' ? '—' : String(v);
+}
+
+// Turns the AI's full-sheet reply into a clean new sheet. Mics and names only change when the AI returns them.
+function buildProposal(out, request = '') {
+  const allowPeople = /\b(mic|mics|speaker|speakers|name|names|people|presenter|who)\b/i.test(request);
+  if (!out || !Array.isArray(out.rows)) throw new Error('The AI reply had no rows list.');
+  if (out.rows.length > 1000) throw new Error('The AI returned too many rows.');
+  const old = show.cues;
+  const extraCols = Array.isArray(out.extraCols)
+    ? out.extraCols.filter(x => x && typeof x.label === 'string' && x.label.trim())
+        .map(x => ({ key: /^x[a-z0-9]{4,}$/.test(x.key || '') ? x.key : newKey(), label: x.label.trim().slice(0, 40) }))
+    : extras();
+  const extraKeys = extraCols.map(x => x.key);
+  const colKeys = BASE_COLS.map(([k]) => k).concat(extraKeys);
+  const colours = {};
+  if (out.colours && typeof out.colours === 'object') {
+    Object.keys(out.colours).forEach(k => { if (colKeys.includes(k) && HEX.test(out.colours[k])) colours[k] = out.colours[k]; });
+  }
+  const srcs = [];
+  const cues = out.rows.map((r, n) => {
+    if (!r || typeof r !== 'object') throw new Error(`Row ${n + 1} is not valid.`);
+    const src = r.src === null || r.src === undefined || r.src === '' ? NaN : Number(r.src);
+    const hasSrc = Number.isInteger(src) && src >= 0 && src < old.length;
+    const c = hasSrc ? JSON.parse(JSON.stringify(old[src])) : blankCue();
+    srcs.push(hasSrc ? src : null);
+    c.kind = r.kind === 'head' ? 'head' : 'cue';
+    ['session', 'audio', 'ppt', 'lights', 'vo', 'misc'].forEach(f => { if (typeof r[f] === 'string') c[f] = r[f].slice(0, 2000); });
+    if (r.from !== undefined) c.from = parseClock(r.from);
+    if (r.to !== undefined) c.to = parseClock(r.to);
+    if (typeof r.dur === 'string' && r.dur.trim()) c.dur = parseDur(r.dur);
+    if (c.kind === 'head') { c.from = null; c.to = null; c.dur = 0; c.people = []; }
+    else if (c.from != null && c.to != null) c.dur = wrap(c.to - c.from);
+    if (r.extras && typeof r.extras === 'object') {
+      extraKeys.forEach(k => { if (typeof r.extras[k] === 'string') c[k] = r.extras[k].slice(0, 2000); });
+    }
+    if (r.rowColour === null) delete c.rowColour;
+    else if (HEX.test(r.rowColour || '')) c.rowColour = r.rowColour;
+    if (allowPeople && Array.isArray(r.people) && c.kind === 'cue') {
+      c.people = r.people.filter(p => p && str(p.name)).map(p => ({ name: str(p.name), mic: str(p.mic) }));
+    }
+    return c;
+  });
+  return {
+    name: typeof out.name === 'string' ? out.name : show.name,
+    start: /^\d{1,2}:\d{2}$/.test(out.start || '') ? out.start : show.start,
+    colours, extraCols, extraKeys, cues, srcs,
+  };
+}
+
+function diffProposal(p) {
+  const old = show.cues, lines = [], seen = new Set();
+  let added = 0, removed = 0, changed = 0;
+  const fields = ['kind', 'from', 'to', 'dur', 'session', 'audio', 'ppt', 'lights', 'vo', 'misc', 'rowColour', 'people', ...p.extraKeys];
+  p.cues.forEach((c, n) => {
+    const src = p.srcs[n];
+    if (src == null) { added++; lines.push(`+ Add ${labelOf(c)} at row ${n + 1}`); return; }
+    seen.add(src);
+    const o = old[src], diffs = [];
+    fields.forEach(f => {
+      const a = showVal(f, o[f]), b = showVal(f, c[f]);
+      if (a !== b) diffs.push(`${f === 'kind' ? 'type' : f}: ${a} → ${b}`);
+    });
+    if (diffs.length) { changed++; lines.push(`~ Row ${n + 1} (was row ${src + 1}, ${labelOf(c)}): ${diffs.join('; ')}`); }
+  });
+  old.forEach((o, i) => {
+    if (!seen.has(i)) { removed++; lines.push(`- Remove ${labelOf(o)} (was row ${i + 1})`); }
+  });
+  if (p.name !== show.name) lines.push(`Show name: "${show.name}" → "${p.name}"`);
+  if (p.start !== show.start) lines.push(`Show start: ${show.start} → ${p.start}`);
+  const oldLabels = extras().map(x => x.label), newLabels = p.extraCols.map(x => x.label);
+  newLabels.filter(l => !oldLabels.includes(l)).forEach(l => lines.push(`+ Add column "${l}"`));
+  oldLabels.filter(l => !newLabels.includes(l)).forEach(l => lines.push(`- Remove column "${l}" (data kept, hidden)`));
+  BASE_COLS.concat(extras().map(x => [x.key, x.label])).forEach(([k, l]) => {
+    const a = (show.colours || {})[k], b = p.colours[k];
+    if (a !== b && b) lines.push(`Colour the ${l} column ${b}`);
+  });
+  return { lines, added, removed, changed };
+}
+
+function showPreview(p, d) {
+  pendingActions = p;
+  const shown = d.lines.slice(0, 60);
+  $('#chatPreview').innerHTML = `<div class="prev"><b>Proposed changes</b>
+    <p class="hint">${d.added} added · ${d.removed} removed · ${d.changed} changed</p>
+    <ol style="max-height:260px; overflow:auto; font-size:12px">${shown.map(l => `<li>${esc(l)}</li>`).join('')}</ol>
+    ${d.lines.length > 60 ? `<p class="hint">…and ${d.lines.length - 60} more</p>` : ''}
+    <div class="row"><button id="chatDiscard">Discard</button><button class="primary" id="chatApply">Apply changes</button></div></div>`;
+}
+
+$('#chatPreview').addEventListener('click', e => {
+  if (e.target.id === 'chatDiscard') { pendingActions = null; $('#chatPreview').innerHTML = ''; chatMsg('Discarded. Nothing changed.', 'sys'); }
+  if (e.target.id === 'chatApply') applyPending();
+});
+
+function applyPending() {
+  const p = pendingActions;
+  if (!p) return;
+  pendingActions = null;
+  $('#chatPreview').innerHTML = '';
+  lastSnapshot = JSON.stringify(show);
+  show = { name: p.name, start: p.start, original: show.original, colours: p.colours, extraCols: p.extraCols, colOrder: show.colOrder, colLabels: show.colLabels, hidden: show.hidden, cues: p.cues };
+  save(); renderGrid(); setView('cue');
+  $('#chatUndo').disabled = false;
+  chatMsg('Applied. Use "Undo last change" to revert.', 'sys');
+}
+
+$('#chatUndo').onclick = () => {
+  if (!lastSnapshot) return;
+  show = normalise(JSON.parse(lastSnapshot));
+  lastSnapshot = null;
+  save(); renderGrid();
+  $('#chatUndo').disabled = true;
+  chatMsg('Reverted the last change.', 'sys');
+};
+
+async function sendChat() {
+  const text = $('#chatIn').value.trim();
+  if (!text) return;
+  const cfg = aiConfig();
+  chatMsg(text, 'user');
+  $('#chatIn').value = '';
+  if (!cfg.key) { chatMsg('Add your OpenRouter key under AI settings first.', 'sys'); return; }
+  pendingActions = null;
+  $('#chatPreview').innerHTML = '';
+  const thinking = chatMsg('Working on it…', 'sys');
+  try {
+    const sheet = {
+      name: show.name, start: show.start, colours: show.colours, extraCols: extras(),
+      rows: show.cues.map((c, i) => ({
+        index: i, kind: c.kind, from: clockVal(c.from), to: clockVal(c.to), dur: fmtDur(c.dur),
+        session: c.session, audio: c.audio, ppt: c.ppt, lights: c.lights, vo: c.vo, misc: c.misc,
+        extras: Object.fromEntries(extras().map(x => [x.key, c[x.key] || ''])),
+        rowColour: c.rowColour || null, people: c.people,
+      })),
+    };
+    const out = await askAI(SHEET_PROMPT + JSON.stringify(sheet) + '\n\nRequest: ' + text, cfg);
+    thinking.remove();
+    chatMsg(out.reply || 'Here is the proposed sheet.', 'ai');
+    const p = buildProposal(out, text);
+    const d = diffProposal(p);
+    if (!d.lines.length) { chatMsg('No changes proposed.', 'sys'); return; }
+    showPreview(p, d);
+  } catch (err) {
+    thinking.remove();
+    chatMsg('AI failed: ' + err.message, 'sys');
+  }
+}
+$('#chatSend').onclick = sendChat;
+$('#chatIn').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChat(); } });
+$('#btnChat').onclick = () => {
+  const open = $('#chat').hidden;
+  $('#chat').hidden = !open;
+  document.body.classList.toggle('chat-open', open);
+  if (open) $('#chatIn').focus();
+};
+$('#chatClose').onclick = () => { $('#chat').hidden = true; document.body.classList.remove('chat-open'); };
+
+/* ---------- export / print ---------- */
+function outputRows() {
+  const t = tl();
+  return show.cues.map((c, i) => {
+    if (c.kind === 'head') return { head: true, text: c.session };
+    const people = c.people.map(p => (p.mic ? 'Mic ' + p.mic + ' – ' : '') + p.name).join('\n');
+    return [clockVal(c.from), clockVal(c.to), fmtClock(t[i].start), fmtDur(t[i].dur), c.session, people,
+      c.audio, c.ppt, c.lights, c.vo, c.misc].concat(extras().map(x => c[x.key] || ''));
+  });
+}
+const outputHead = () => [colLabel('from'),colLabel('to'),'Start',colLabel('dur'),colLabel('session'),colLabel('speakers'),colLabel('audio'),colLabel('ppt'),colLabel('lights'),colLabel('vo'),colLabel('misc')].concat(extras().map(x => x.label));
+
+$('#btnExport').onclick = () => {
+  const body = outputRows().map(r => r.head ? [r.text.toUpperCase()] : r);
+  const ws = XLSX.utils.aoa_to_sheet([[show.name || 'Show'], [], outputHead(), ...body]);
+  ws['!cols'] = outputHead().map(() => ({ wch: 22 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Rundown');
+  XLSX.writeFile(wb, (show.name || 'rundown') + '.xlsx');
+};
+
+$('#btnPrint').onclick = () => {
+  const n = outputHead().length;
+  const body = outputRows().map(r => r.head
+    ? `<tr><td colspan="${n}"><b>${esc(r.text)}</b></td></tr>`
+    : `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+  $('#printArea').innerHTML = `<h2>${esc(show.name)}</h2><table><thead><tr>${outputHead().map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+  window.print();
+};
+
+/* ---------- OnTime connection ---------- */
+const OTK = 'cuedesk-ontime';
+const otCfg = () => ({ enabled: false, host: '', port: '4001', eventId: '', ...JSON.parse(localStorage.getItem(OTK) || '{}') });
+let otWs = null, otRetry = null, otStartTimer = null, otHeld = false, otLastEventNow = null;
+const otQueue = [];
+
+function otLog(line) {
+  const stamp = new Date().toLocaleTimeString();
+  $('#otLogLine').textContent = stamp + ' ' + line;
+  const pre = $('#otLog');
+  pre.textContent = (stamp + ' ' + line + '\n' + pre.textContent).slice(0, 4000);
+}
+// Extract playable timer events from an OnTime rundown response (v4 object or v3 array)
+function extractRundownEvents(data) {
+  if (!data) return [];
+  let list = [];
+  if (Array.isArray(data)) {
+    list = data;
+  } else if (data.entries && typeof data.entries === 'object') {
+    const order = Array.isArray(data.flatOrder) ? data.flatOrder
+      : Array.isArray(data.order) ? data.order
+      : Object.keys(data.entries);
+    list = order.map(id => data.entries[id]);
+  }
+  const seen = new Set();
+  return list.filter(ev => {
+    if (!ev || !ev.id || seen.has(ev.id)) return false;
+    if (ev.type && ev.type !== 'event') return false;
+    seen.add(ev.id);
+    return true;
+  });
+}
+async function otLoadEvents() {
+  const host = $('#otHost').value.trim();
+  const port = $('#otPort').value.trim() || '4001';
+  if (!host) { otStatus('err', 'Enter the OnTime computer address first.'); return; }
+  otSaveCfg();
+  const base = `http://${host}:${port}`;
+  const urls = [`${base}/data/rundowns/current`, `${base}/data/rundown/current`, `${base}/data/rundown`];
+  otLog('fetching rundown from ' + base + '…');
+  let events = null, lastErr = '';
+  for (const url of urls) {
+    try {
+      if (window.cueDesk && window.cueDesk.fetchJson) {
+        const res = await window.cueDesk.fetchJson(url);
+        if (!res.ok) { lastErr = `${res.error || 'Failed'} (${url})`; continue; }
+        events = extractRundownEvents(res.data);
+        break;
+      }
+      const res = await fetch(url);
+      if (!res.ok) { lastErr = `HTTP ${res.status} from ${url}`; continue; }
+      events = extractRundownEvents(await res.json());
+      break;
+    } catch (err) {
+      lastErr = err.message;
+    }
+  }
+  const pick = $('#otEventPick');
+  if (!events) {
+    pick.hidden = true;
+    otLog('Could not fetch rundown: ' + lastErr);
+    if (otLastEventNow && otLastEventNow.id) {
+      otLog(`Currently loaded in OnTime: id ${otLastEventNow.id} · ${otLastEventNow.title || otLastEventNow.cue || '(untitled)'}`);
+    }
+    return;
+  }
+  if (!events.length) {
+    pick.hidden = true;
+    otLog('Connected, but the current OnTime rundown has no events yet. Add one (e.g. CUEDESK) in OnTime first.');
+    return;
+  }
+  pick.innerHTML = `<option value="">Choose an OnTime event…</option>` + events.map(ev => {
+    const label = [ev.cue ? `[${ev.cue}]` : '', ev.title || '(untitled)', `(${ev.id})`].filter(Boolean).join(' ');
+    return `<option value="${esc(ev.id)}">${esc(label)}</option>`;
+  }).join('');
+  pick.hidden = false;
+  const curId = $('#otEvent').value.trim();
+  let chosen = events.find(ev => ev.id === curId);
+  if (!chosen) chosen = events.find(ev => /cuedesk/i.test(ev.title || '') || /cuedesk/i.test(ev.cue || ''));
+  if (!chosen && events.length === 1) chosen = events[0];
+  if (chosen) {
+    pick.value = chosen.id;
+    $('#otEvent').value = chosen.id;
+    otSaveCfg();
+  }
+  otLog(`loaded ${events.length} event${events.length === 1 ? '' : 's'} from OnTime` + (chosen ? ` · selected "${chosen.title || chosen.cue || chosen.id}" (${chosen.id})` : ''));
+}
+function otStatus(state, msg) {
+  const label = { off: 'OnTime: off', wait: 'OnTime: connecting…', ok: 'OnTime: on', err: 'OnTime: offline' }[state];
+  $('#btnOT').textContent = label;
+  $('#btnOT').title = msg;
+  $('#otStatus').textContent = msg;
+}
+function otConnect() {
+  const c = otCfg();
+  clearTimeout(otRetry);
+  if (!c.enabled || !c.host.trim()) { otStatus('off', 'OnTime is off.'); return; }
+  if (otWs && (otWs.readyState === 0 || otWs.readyState === 1)) return;
+  const url = `ws://${c.host.trim()}:${c.port || '4001'}/ws`;
+  otStatus('wait', 'Connecting to ' + url + '…');
+  try { otWs = new WebSocket(url); } catch (err) { otStatus('err', 'Bad address: ' + err.message); return; }
+  otWs.onopen = () => {
+    otStatus('ok', 'Connected to ' + url);
+    otLog('connected to ' + url);
+    otQueue.splice(0).forEach(m => otWs.send(m));
+    otWs.send(JSON.stringify({ tag: 'version' }));
+  };
+  otWs.onmessage = e => {
+    // OnTime pushes its state many times a second, so only handle the messages we care about
+    try {
+      const m = JSON.parse(e.data);
+      if (m.tag === 'version') otStatus('ok', 'Connected · OnTime ' + m.payload);
+      if (m.type === 'ontime' && m.payload && m.payload.eventNow) otLastEventNow = m.payload.eventNow;
+      if (m.type === 'ontime-eventNow') otLastEventNow = m.payload;
+    } catch (err) { /* ignore */ }
+  };
+  otWs.onerror = () => otStatus('err', 'Cannot reach ' + url);
+  otWs.onclose = () => {
+    otWs = null;
+    if (otCfg().enabled) { otStatus('err', 'Disconnected, retrying…'); otRetry = setTimeout(otConnect, 3000); }
+  };
+}
+function otReconnect() {
+  if (otWs) { otWs.onclose = null; otWs.close(); otWs = null; }
+  otConnect();
+}
+function otSend(tag, payload) {
+  if (!otCfg().enabled) return;
+  const text = JSON.stringify(payload === undefined ? { tag } : { tag, payload });
+  otLog('→ ' + text);
+  if (otWs && otWs.readyState === 1) { otWs.send(text); return; }
+  otQueue.push(text);
+  if (otQueue.length > 20) otQueue.shift();
+  otConnect();
+}
+// Remaining seconds for a cue, worked out the same way the countdown shows it (no manual adjustment)
+function remSecOf(X, startedAt) {
+  let rem = X.fixed ? X.end - nowSec() : X.dur - (nowSec() - startedAt);
+  if (X.fixed && rem < -43200) rem += 86400;
+  return rem;
+}
+const remMs = i => Math.max(0, Math.round(remSecOf(tl()[i], sm.startedAt) * 1000));
+function otCancelPending() {
+  clearTimeout(otStartTimer);
+  otStartTimer = null;
+}
+// Set the dedicated countdown event's duration, pause briefly for OnTime's throttled recalculation, then start it
+function otLaunch(id, ms) {
+  otCancelPending();
+  const dur = Math.max(0, Math.round(ms));
+  if (dur <= 0) {
+    otHeld = true;
+    otSend('change', { [id]: { duration: 0 } });
+    otStartTimer = setTimeout(() => {
+      otStartTimer = null;
+      otSend('start', { id });
+      otSend('pause');
+    }, 120);
+    return;
+  }
+  otHeld = false;
+  otSend('change', { [id]: { duration: dur } });
+  otStartTimer = setTimeout(() => {
+    otStartTimer = null;
+    otSend('start', { id });
+  }, 120);
+}
+function otStartCue(i) {
+  const id = otCfg().eventId.trim();
+  if (!otCfg().enabled) return;
+  if (!id) { otLog('Set the countdown event ID in OnTime settings first'); return; }
+  otLaunch(id, remMs(i));
+}
+function otStop() { otCancelPending(); otHeld = false; otSend('stop'); }
+// Adjust the running main clock: positive adds time, negative removes it
+function otAdjust(ms) {
+  if (ms >= 0) otSend('addtime', { add: ms });
+  else otSend('addtime', { remove: -ms });
+}
+
+$('#btnOT').onclick = () => {
+  const c = otCfg();
+  $('#otEnabled').checked = !!c.enabled;
+  $('#otHost').value = c.host || '';
+  $('#otPort').value = c.port || '4001';
+  $('#otEvent').value = c.eventId || '';
+  $('#otEventPick').hidden = true;
+  $('#otDlg').showModal();
+};
+const otSaveCfg = () => localStorage.setItem(OTK, JSON.stringify({
+  enabled: $('#otEnabled').checked, host: $('#otHost').value.trim(), port: $('#otPort').value.trim() || '4001',
+  eventId: $('#otEvent').value.trim(),
+}));
+$('#otEventPick').onchange = () => {
+  const v = $('#otEventPick').value;
+  if (v) { $('#otEvent').value = v; otSaveCfg(); }
+};
+$('#otEvent').oninput = () => {
+  const pick = $('#otEventPick');
+  if (!pick.hidden) pick.value = [...pick.options].some(o => o.value === $('#otEvent').value.trim()) ? $('#otEvent').value.trim() : '';
+};
+$('#otPoll').onclick = otLoadEvents;
+$('#otSave').onclick = () => { otSaveCfg(); $('#otDlg').close(); otReconnect(); };
+$('#otTest').onclick = () => { otSaveCfg(); otReconnect(); otLoadEvents(); };
+$('#otCancel').onclick = () => $('#otDlg').close();
+
+/* ---------- show call ---------- */
+function nextPlayable(from, dir) {
+  let i = from;
+  while (i >= 0 && i < show.cues.length && show.cues[i].kind === 'head') i += dir;
+  return i;
+}
+
+function personRows(c) {
+  if (!c.people.length) return '';
+  return c.people.map(p => `<div class="person"><span class="mic ${p.mic ? '' : 'empty'}">${p.mic ? 'Mic ' + esc(p.mic) : 'no mic'}</span><span class="pn">${esc(p.name)}</span></div>`).join('');
+}
+
+function card(i, role, T) {
+  const c = show.cues[i];
+  const when = T[i].fixed ? `${clockVal(c.from)}–${clockVal(c.to)}` : `planned ${fmtClock(T[i].start)}`;
+  const cls = role === 'Current' ? 'current' : role === 'Standby' ? 'standby' : '';
+  const audio = String(c.audio).split('\n').filter(l => !/^\s*mics?\s*\d+/i.test(l)).join('\n').trim();
+  const boxes = avs().filter(a => (a.key === 'audio' ? audio : c[a.key])).map(a => `<div class="${a.key === 'misc' || a.key === 'vo' ? 'wide' : ''}"><b>${esc(a.label)}</b><span>${esc(a.key === 'audio' ? audio : c[a.key])}</span></div>`).join('');
+  return `<div class="card ${cls}">
+    <div class="lbl">${role} · #${i + 1} · ${when}</div>
+    <h2>${esc(c.session) || '(untitled)'}</h2>
+    <div class="people">${personRows(c)}</div>
+    <div class="av">${boxes}</div>
+  </div>`;
+}
+
+// Coming up: the rest of the standby cue's section plus the next two section headings.
+function upcomingHtml(from, T) {
+  const cues = show.cues, out = [];
+  let heads = 0;
+  for (let i = from; i < cues.length && out.length < 14; i++) {
+    const c = cues[i];
+    if (c.kind === 'head') {
+      heads++;
+      if (heads > 2) break;
+      out.push(`<div class="up-sec">${esc(c.session)}</div>`);
+      continue;
+    }
+    const chips = avs().filter(a => c[a.key])
+      .map(a => `<span class="chip"><i>${esc(a.label)}</i> ${esc(c[a.key])}</span>`).join('');
+    const names = c.people.map(p => (p.mic ? '<b>Mic ' + esc(p.mic) + '</b> ' : '') + esc(p.name)).join(' · ');
+    out.push(`<div class="up-row"><div class="up-t">${fmtClock(T[i].start)}</div>
+      <div><b>${esc(c.session) || '(untitled)'}</b> <span class="up-spk">${names}</span>
+      <div class="chips">${chips}</div></div></div>`);
+  }
+  return `<div class="lbl">Coming up</div>` + (out.length ? out.join('') : '<p class="hint">No more cues.</p>');
+}
+
+function renderCards() {
+  const n = show.cues.length, T = tl(), cur = sm.cur;
+  const sb = nextPlayable(cur + 1, 1);
+  $('#cur').innerHTML = cur >= 0
+    ? card(cur, 'Current', T)
+    : `<div class="card current"><div class="lbl">Ready</div><h2>Press GO to start the first cue</h2></div>`;
+  $('#standby').innerHTML = sb < n
+    ? card(sb, 'Standby', T)
+    : `<div class="card dim"><div class="lbl">Standby</div><h2>End of show</h2></div>`;
+  $('#upcoming').innerHTML = upcomingHtml(sb < n ? sb + 1 : n, T);
+  $('#btnGo').disabled = n === 0 || sb >= n;
+  $('#btnBack').disabled = cur < 0;
+  $('#adjust').querySelectorAll('button').forEach(b => { b.disabled = cur < 0; });
+}
+
+function tick() {
+  if (!CLOCK_MODE && $('#showView').hidden) return;
+  const T = tl(), t = nowSec();
+  let big = '--:--', over = '', cls = '', timing = '', tcls = '';
+  if (sm.cur >= 0) {
+    const X = T[sm.cur];
+    let rem = X.fixed ? X.end - t : X.dur - (t - sm.startedAt);
+    if (X.fixed && rem < -43200) rem += 86400;
+    rem += sm.adj || 0;
+    if (!CLOCK_MODE && rem <= 0 && !otHeld && otCfg().enabled) { otHeld = true; otCancelPending(); otSend('pause'); }
+    big = rem >= 0 ? fmtDur(rem) : fmtDur(0);
+    over = rem < 0 ? '+' + fmtDur(-rem) + ' over' : '';
+    cls = rem < 0 ? 'over' : '';
+    const diff = sm.startedAt - X.start;
+    if (Math.abs(diff) < 3) timing = 'On time';
+    else if (diff > 0) { timing = fmtDur(diff) + ' behind planned'; tcls = 'late'; }
+    else { timing = fmtDur(-diff) + ' ahead of planned'; tcls = 'early'; }
+  } else {
+    const first = nextPlayable(0, 1);
+    if (first < show.cues.length) {
+      const until = T[first].start - t;
+      big = until >= 0 ? fmtDur(until) : fmtDur(0);
+      over = until < 0 ? '+' + fmtDur(-until) + ' over' : '';
+      timing = `First cue planned at ${fmtClock(T[first].start)}`;
+    }
+  }
+  const adj = sm.cur >= 0 ? (sm.adj || 0) : 0;
+  $('#adjNote').textContent = adj ? `Countdown adjusted ${adj > 0 ? '+' : '−'}${fmtDur(Math.abs(adj))}` : '';
+  const blank = sm.blank ? ' blanked' : '';
+  if (CLOCK_MODE) {
+    $('#clockBig').textContent = big; $('#clockBig').className = cls + blank;
+    $('#clockOver').textContent = over; $('#clockOver').className = blank.trim();
+    return;
+  }
+  $('#timer').textContent = big;
+  $('#timer').className = 'timer ' + cls + blank;
+  $('#timerOver').textContent = over;
+  $('#timerOver').className = 'timer-over' + blank;
+  $('#timing').textContent = timing;
+  $('#timing').className = 'timing ' + tcls;
+  $('#clock').textContent = fmtClock(t);
+}
+
+function enterShow() {
+  if (!show.cues.some(c => c.kind === 'cue')) { alert('Add or import some cues first.'); return; }
+  sm = freshSm(); pushSm();
+  $('#showTitle').textContent = show.name || 'Show';
+  $('#showView').hidden = false;
+  renderCards(); tick();
+}
+function exitShow() { $('#showView').hidden = true; otStop(); }
+function go() {
+  const next = nextPlayable(sm.cur + 1, 1);
+  if (next >= show.cues.length) return;
+  sm.cur = next;
+  sm.startedAt = nowSec();
+  sm.actual[next] = sm.startedAt;
+  sm.adj = 0;
+  otStartCue(next);
+  pushSm(); renderCards(); tick();
+}
+function back() {
+  if (sm.cur < 0) return;
+  const prev = nextPlayable(sm.cur - 1, -1);
+  if (prev < 0) { sm.cur = -1; sm.startedAt = null; }
+  else { sm.cur = prev; sm.startedAt = sm.actual[prev] ?? nowSec(); }
+  sm.adj = 0;
+  if (sm.cur >= 0) otStartCue(sm.cur); else otStop();
+  pushSm(); renderCards(); tick();
+}
+
+$('#adjust').addEventListener('click', e => {
+  const b = e.target.closest('button');
+  if (!b || sm.cur < 0) return;
+  const id = otCfg().eventId.trim();
+  const otOn = otCfg().enabled && !!id;
+  if (b.id === 'adjReset') {
+    sm.adj = 0;
+    if (otOn) otLaunch(id, remMs(sm.cur));
+  } else {
+    const delta = Number(b.dataset.adj);
+    sm.adj = (sm.adj || 0) + delta;
+    const newRem = remSecOf(tl()[sm.cur], sm.startedAt) + sm.adj;
+    if (otOn) {
+      if (otHeld) {
+        if (newRem > 0) otLaunch(id, newRem * 1000);
+      } else if (newRem <= 0) {
+        otLaunch(id, 0);
+      } else if (otStartTimer) {
+        otLaunch(id, newRem * 1000);
+      } else {
+        otAdjust(delta * 1000);
+      }
+    }
+  }
+  pushSm(); tick();
+});
+
+// Drag the handle under the standby box to make it taller or shorter
+const sbH = localStorage.getItem('cuedesk-sbh');
+if (sbH) { $('#standby').style.flex = 'none'; $('#standby').style.height = sbH + 'px'; }
+let sbDrag = null;
+$('#sbResize').addEventListener('pointerdown', e => {
+  sbDrag = { y: e.clientY, h: $('#standby').getBoundingClientRect().height };
+  e.target.setPointerCapture(e.pointerId);
+});
+$('#sbResize').addEventListener('pointermove', e => {
+  if (!sbDrag) return;
+  $('#standby').style.flex = 'none';
+  $('#standby').style.height = Math.max(160, sbDrag.h + e.clientY - sbDrag.y) + 'px';
+});
+$('#sbResize').addEventListener('pointerup', () => {
+  if (!sbDrag) return;
+  sbDrag = null;
+  localStorage.setItem('cuedesk-sbh', Math.round($('#standby').getBoundingClientRect().height));
+});
+
+// Clock window: the countdown alone, on its own background, to drag onto a monitor
+$('#btnClockWin').onclick = () => {
+  const bg = $('#clockBg').value;
+  const url = location.href.split('#')[0] + '#clock' + (bg ? '-' + bg : '');
+  window.open(url, 'cuedesk-clock', 'width=1000,height=520');
+};
+if (CLOCK_MODE) {
+  const bg = location.hash.slice(7);
+  document.documentElement.classList.add('clock-mode');
+  if (bg) document.documentElement.classList.add('bg-' + bg);
+  $('#clockBig').title = 'Click for full screen';
+  $('#clockBig').onclick = () => document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  window.addEventListener('storage', e => {
+    if (e.key === SMK) sm = JSON.parse(e.newValue || 'null') || freshSm();
+    if (e.key === STORE) show = normalise(JSON.parse(e.newValue || 'null') || {});
+    tick();
+  });
+  tick();
+}
+
+// Hide or show the countdown on this computer's screens and the clock window (OnTime is not changed)
+$('#btnBlank').onclick = () => {
+  sm.blank = !sm.blank;
+  pushSm(); tick();
+  $('#btnBlank').textContent = sm.blank ? 'Show countdown' : 'Hide countdown';
+};
+
+$('#btnShow').onclick = () => { if (document.body.classList.contains('lic-locked')) { openLicenseDialog(); return; } enterShow(); };
+$('#btnGo').onclick = go;
+$('#btnBack').onclick = back;
+$('#btnExit').onclick = exitShow;
+document.addEventListener('keydown', e => {
+  if ($('#showView').hidden) return;
+  if (e.key === ' ' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    go();
+  } else if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+  else if (e.key === 'Escape') exitShow();
+});
+setInterval(tick, 200);
+if (!CLOCK_MODE && otCfg().enabled) otConnect();
+
+/* ---------- Desktop 7-day trial & license ---------- */
+let licStatus = null;
+const LOCKED_IDS = ['btnShow', 'btnOT', 'btnAdd', 'btnSection', 'btnCol', 'btnNames', 'btnClearCol', 'btnChat', 'btnNew', 'restoreCol'];
+
+function applyLicenseState(st) {
+  licStatus = st;
+  if (!st || CLOCK_MODE) return;
+  const locked = st.state === 'none' || st.state === 'expired';
+  document.body.classList.toggle('lic-locked', locked);
+  LOCKED_IDS.forEach(id => { const el = $('#' + id); if (el) el.disabled = locked; });
+  $('#fileIn').disabled = locked;
+  const importLbl = $('#fileIn').closest('label');
+  if (importLbl) importLbl.style.opacity = locked ? '.4' : '';
+  if (locked) { $('#chat').hidden = true; document.body.classList.remove('chat-open'); }
+
+  const btn = $('#btnLic');
+  btn.className = '';
+  if (st.state === 'licensed') {
+    btn.hidden = true;
+  } else if (st.state === 'trial') {
+    btn.hidden = false;
+    btn.classList.add('trial');
+    btn.textContent = `Trial: ${st.daysLeft}d left`;
+    btn.title = 'Click to enter a license key or buy Cue Desk';
+  } else if (st.state === 'expired') {
+    btn.hidden = false;
+    btn.classList.add('expired');
+    btn.textContent = 'Trial ended · Unlock';
+  } else if (st.state === 'none') {
+    btn.hidden = false;
+    btn.classList.add('trial');
+    btn.textContent = 'Start 7-day trial';
+  } else if (st.state === 'dev') {
+    btn.hidden = false;
+    btn.classList.add('dev');
+    btn.textContent = 'Setup mode';
+    btn.title = 'Fill in app/config.js to enable the 7-day trial and license paywall';
+  }
+
+  const banner = $('#licBanner');
+  banner.hidden = !locked;
+  if (locked) {
+    $('#licBannerText').textContent = st.state === 'expired'
+      ? 'Your 7-day trial has ended. You can still open, save, export, and print your shows. Enter a license key to unlock editing and Show Call.'
+      : 'Start your 7-day free trial or enter a license key to unlock editing and Show Call. Saved shows can always be opened and exported.';
+    $('#licBannerBuy').hidden = !st.buyUrl;
+    $('#licBannerEnter').textContent = st.state === 'expired' ? 'Enter license key' : 'Start trial / Enter key';
+  }
+}
+
+function openLicenseDialog() {
+  if (!window.cueDesk || !licStatus) return;
+  const st = licStatus;
+  $('#licMsg').textContent = '';
+  $('#licTrialBox').hidden = st.state !== 'none';
+  $('#licKeyBox').hidden = st.state === 'licensed';
+  $('#licBuy').hidden = st.state === 'licensed' || !st.buyUrl;
+  $('#licMeta').textContent = st.machineIdShort ? `Computer ID: ${st.machineIdShort}` : '';
+
+  if (st.state === 'licensed') {
+    $('#licTitle').textContent = 'Cue Desk — Licensed';
+    $('#licSub').textContent = `Licensed permanently${st.email ? ' to ' + st.email : ''}${st.keyHint ? ' (key …' + st.keyHint + ')' : ''}. Works 100% offline.`;
+  } else if (st.state === 'trial') {
+    const until = st.expiresAt ? new Date(st.expiresAt).toLocaleDateString() : '';
+    $('#licTitle').textContent = `Free trial — ${st.daysLeft} day${st.daysLeft === 1 ? '' : 's'} left`;
+    $('#licSub').textContent = `Trial active${st.email ? ' for ' + st.email : ''}${until ? ' until ' + until : ''}. Enter a license key below anytime to unlock permanently.`;
+  } else if (st.state === 'expired') {
+    $('#licTitle').textContent = 'Your 7-day trial has ended';
+    $('#licSub').textContent = 'Editing and Show Call are locked, but you can still close this window to open, save, export, or print your existing shows.';
+  } else if (st.state === 'dev') {
+    $('#licTitle').textContent = 'Cue Desk — Local Setup Mode';
+    $('#licSub').textContent = 'Trial and paywall enforcement are currently off because app/config.js has not been filled in yet. Follow SETUP-GUIDE.md before building installers for customers.';
+    $('#licTrialBox').hidden = true;
+    $('#licKeyBox').hidden = true;
+  } else {
+    $('#licTitle').textContent = 'Welcome to Cue Desk';
+    $('#licSub').textContent = 'Start your 7-day free trial (1 per computer) or enter a lifetime license key.';
+  }
+  if (!$('#licDlg').open) $('#licDlg').showModal();
+}
+window.openLicenseDialog = openLicenseDialog;
+
+if (window.cueDesk && !CLOCK_MODE) {
+  const openBuy = () => window.cueDesk.openBuyPage();
+  $('#btnLic').onclick = openLicenseDialog;
+  $('#licBannerEnter').onclick = openLicenseDialog;
+  $('#licBannerBuy').onclick = openBuy;
+  $('#licBuy').onclick = openBuy;
+  $('#licClose').onclick = () => $('#licDlg').close();
+
+  $('#licStartTrial').onclick = async () => {
+    const btn = $('#licStartTrial');
+    btn.disabled = true;
+    $('#licMsg').textContent = 'Checking with license server…';
+    const res = await window.cueDesk.startTrial($('#licEmail').value);
+    btn.disabled = false;
+    if (!res.ok) { $('#licMsg').textContent = res.error || 'Could not start trial.'; return; }
+    applyLicenseState(res.status);
+    $('#licDlg').close();
+  };
+
+  $('#licActivate').onclick = async () => {
+    const btn = $('#licActivate');
+    btn.disabled = true;
+    $('#licMsg').textContent = 'Activating license key…';
+    const res = await window.cueDesk.activateLicense($('#licKey').value);
+    btn.disabled = false;
+    if (!res.ok) { $('#licMsg').textContent = res.error || 'Could not activate license.'; return; }
+    applyLicenseState(res.status);
+    $('#licDlg').close();
+  };
+
+  window.cueDesk.getLicenseStatus().then(st => {
+    applyLicenseState(st);
+    if (st.state === 'none' || st.state === 'expired') openLicenseDialog();
+  });
+
+  // Re-check expiry periodically (never interrupts an active Show Call)
+  setInterval(() => {
+    if (!$('#showView').hidden) return;
+    window.cueDesk.getLicenseStatus().then(applyLicenseState);
+  }, 5 * 60 * 1000);
+}
+
+renderGrid();
+renderOriginal();
+</script>
+</body>
+</html>

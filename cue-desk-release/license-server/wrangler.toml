@@ -1,0 +1,12 @@
+name = "cue-desk-license"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+
+# After running `npx wrangler kv namespace create TRIALS_KV`, paste the printed `id` below:
+[[kv_namespaces]]
+binding = "TRIALS_KV"
+id = "REPLACE_WITH_YOUR_KV_NAMESPACE_ID"
+
+# Optional: uncomment and paste your Lemon Squeezy Product ID to lock keys strictly to Cue Desk
+# [vars]
+# LEMON_PRODUCT_ID = "123456"
